@@ -7,9 +7,15 @@ PLUGIN_NAME := wp-super-cache
 # Run `make install` (npm install) once to populate it.
 # wp-env names the containers after the checkout, so each worktree gets its own
 # site and database. To run a second checkout at the same time, give it other
-# ports: WP_ENV_PORT=8890 WP_ENV_TESTS_PORT=8891 make up
+# ports, e.g. `make up PORT=8890` and `make test-integration TEST_PORT=8891`.
+PORT ?= 8888
+TEST_PORT ?= 8889
 WP_ENV_BIN := node_modules/.bin/wp-env
-WP_ENV := $(WP_ENV_BIN)
+WP_ENV := WP_ENV_PORT=$(PORT) $(WP_ENV_BIN)
+# The integration tests run in their own site from .wp-env.tests.json, with its
+# own database, so they never touch the development site. wp-env has deprecated
+# its built-in tests containers in favour of a separate config like this.
+WP_ENV_TESTS := WP_ENV_PORT=$(TEST_PORT) $(WP_ENV_BIN) --config=.wp-env.tests.json
 
 # Guard: any wp-env target depends on this. If the binary is missing the recipe
 # below runs and exits with a helpful message; if it exists, it's up to date and
@@ -30,11 +36,13 @@ install-hooks: ## Install git hooks (fail-fast guard against direct pushes to th
 up: $(WP_ENV_BIN) ## Start WordPress in Docker (http://localhost:8888, admin/password)
 	$(WP_ENV) start
 
-down: $(WP_ENV_BIN) ## Stop the WordPress containers
+down: $(WP_ENV_BIN) ## Stop the development and test containers
 	$(WP_ENV) stop
+	$(WP_ENV_TESTS) stop
 
-destroy: $(WP_ENV_BIN) ## Remove the WordPress containers and database
+destroy: $(WP_ENV_BIN) ## Remove the development and test containers and their databases
 	$(WP_ENV) destroy
+	$(WP_ENV_TESTS) destroy
 
 logs: $(WP_ENV_BIN) ## Tail the WordPress container logs
 	$(WP_ENV) logs
@@ -53,19 +61,18 @@ unseed: $(WP_ENV_BIN) ## Delete content created by `make seed`
 	$(WP_ENV) run cli wp eval-file wp-content/plugins/wp-super-cache/tests/dev/unseed.php
 
 ## Test
-PLUGIN_DIR_IN_CONTAINER := /var/www/html/wp-content/plugins/wp-super-cache
-WPSC_TESTS_CONFIG := $(PLUGIN_DIR_IN_CONTAINER)/tests/php/wp-tests-config.php
-
 test: ## Run the fast PHP smoke suite (no database, no Docker)
 	composer test-php
 
 test-release-scripts: ## Test the release script that fills in next-version tags
 	bash scripts/test-next-version-tag.sh
 
-test-integration: $(WP_ENV_BIN) ## Run the full WordPress integration suite in Docker (auto-starts wp-env)
-	$(WP_ENV) start
-	$(WP_ENV) run tests-cli --env-cwd=wp-content/plugins/wp-super-cache \
-		env WP_PHPUNIT__TESTS_CONFIG=$(WPSC_TESTS_CONFIG) \
+# wp-env sets WP_TESTS_DIR in its cli container to a WordPress test library that
+# matches the WordPress it runs, with its own database settings, and
+# tests/php/bootstrap-integration.php uses it ahead of wp-phpunit.
+test-integration: $(WP_ENV_BIN) ## Run the full WordPress integration suite in Docker (starts the test site on port 8889)
+	$(WP_ENV_TESTS) start
+	$(WP_ENV_TESTS) run cli --env-cwd=wp-content/plugins/wp-super-cache \
 		vendor/bin/phpunit -c phpunit-integration.9.xml.dist --colors=always
 
 ## Lint
