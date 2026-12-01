@@ -13,15 +13,13 @@ function usage {
 	cat <<-'EOH'
 		usage: $0 [-v] <version>
 
-		Replace the `$$next-version$$` token in doc tags with the specified version.
-		Recognized patterns:
+		Replace every `$$next-version$$` token with the specified version, except
+		in the release tooling under scripts/ and .github/. It is meant for:
 		 - `@since $$next-version$$`
 		 - `@deprecated $$next-version$$`
 		 - `@deprecated since $$next-version$$`
-		 - `_deprecated_function( ..., 'prefix-$$next-version$$' )`
-		   Other WordPress deprecation functions also work. The call must be on one
-		   line, indented with tabs, and the '$$next-version$$' token must be in a
-		   single-quoted string.
+		 - `_deprecated_function( ..., 'prefix-$$next-version$$' )`, and other
+		   WordPress deprecation functions
 	EOH
 	exit 1
 }
@@ -71,29 +69,10 @@ fi
 VE=$(sed 's/[&\\/]/\\&/g' <<<"$VERSION")
 
 cd "$BASE"
-EXIT=0
-T='\$\$next-version\$\$'
-# Release tooling defines and checks the token, so it has to keep it.
+# Every token is replaced, except in the release tooling under scripts/ and
+# .github/, which defines and checks the token and has to keep it.
 while IFS= read -r FILE; do
 	debug "Processing $FILE"
-
-	# Only the patterns listed in usage(). A token anywhere else is left alone and
-	# reported below, rather than silently replaced.
-	sed -i.bak -E \
-		-e "s!(@since[[:space:]]+)$T!\1$VE!" \
-		-e "s!(@deprecated([[:space:]]+since)?[[:space:]]+)$T!\1$VE!" \
-		-e "s!^(	+_deprecated_[a-z_]+\(.*'[^']*)$T([^']*')!\1$VE\2!" \
-		"$FILE"
+	sed -i.bak -e 's!\$\$next-version\$\$!'"$VE"'!g' "$FILE"
 	rm "$FILE.bak" # We need a backup file because macOS requires it.
-
-	while IFS=':' read -r LINE DUMMY; do
-		EXIT=1
-		if [[ -n "$CI" ]]; then
-			echo "::error file=$FILE,line=$LINE::"'Unexpected `$$next-version$$` token.'
-		else
-			error "$FILE:$LINE:"' Unexpected `$$next-version$$` token.'
-		fi
-	done < <( grep --line-number -F '$$next-version$$' "$FILE" )
 done < <( git grep -l -F '$$next-version$$' -- . ':!scripts/' ':!.github/' )
-
-exit $EXIT

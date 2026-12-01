@@ -56,6 +56,9 @@ WPSC_TESTS_CONFIG := $(PLUGIN_DIR_IN_CONTAINER)/tests/php/wp-tests-config.php
 test: ## Run the fast PHP smoke suite (no database, no Docker)
 	composer test-php
 
+test-release-scripts: ## Test the release script that fills in next-version tags
+	bash scripts/test-replace-next-version-tag.sh
+
 test-integration: $(WP_ENV_BIN) ## Run the full WordPress integration suite in Docker (auto-starts wp-env)
 	$(WP_ENV) start
 	$(WP_ENV) run tests-cli --env-cwd=wp-content/plugins/wp-super-cache \
@@ -87,4 +90,4 @@ i18n: ## Regenerate translation files (no-op: WPSC translations come from transl
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
-.PHONY: install install-hooks up down destroy logs cli wp seed unseed test test-integration lint lint-all lint-fix release build i18n help
+.PHONY: install install-hooks up down destroy logs cli wp seed unseed test test-release-scripts test-integration lint lint-all lint-fix release build i18n help
