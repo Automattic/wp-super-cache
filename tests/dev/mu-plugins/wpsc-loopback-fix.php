@@ -3,10 +3,11 @@
  * Plugin Name: WP Super Cache dev loopback fix
  *
  * The @wordpress/env container exposes WordPress on port 80 internally but
- * is mapped to http://localhost:8888 on the host. WordPress therefore stores
- * its site URL as http://localhost:8888, and any PHP code doing a loopback
- * HTTP request (WP Super Cache preloader, WP-Cron, REST self-calls, etc.)
- * will try to reach :8888 inside the container — where nothing is listening.
+ * is mapped to a host port such as http://localhost:8888 (8889 for the test
+ * site, or whatever .wp-env.override.json sets). WordPress therefore stores
+ * that as its site URL, and any PHP code doing a loopback HTTP request
+ * (WP Super Cache preloader, WP-Cron, REST self-calls, etc.) will try to reach
+ * that port inside the container — where nothing is listening.
  *
  * This mu-plugin intercepts outgoing HTTP requests aimed at the host-side
  * URL and retries them against the docker-compose service hostname, so
@@ -30,20 +31,27 @@ add_filter(
 			return $preempt;
 		}
 
-		$host_url = 'http://localhost:8888';
+		// The site's own origin, e.g. http://localhost:8890. Only plain-http
+		// localhost URLs with a port are wp-env host mappings.
+		$home = wp_parse_url( get_option( 'home' ) );
+		if ( 'http' !== ( $home['scheme'] ?? '' ) || 'localhost' !== ( $home['host'] ?? '' ) || empty( $home['port'] ) ) {
+			return $preempt;
+		}
+		$host     = 'localhost:' . $home['port'];
+		$host_url = 'http://' . $host;
 		if ( strncasecmp( $url, $host_url, strlen( $host_url ) ) !== 0 ) {
 			return $preempt;
 		}
 
 		// Route the request to the internal docker service (port 80) but
 		// preserve the Host header so WordPress does not canonical-redirect
-		// back to http://localhost:8888.
+		// back to the host URL.
 		$rewritten = 'http://wordpress' . substr( $url, strlen( $host_url ) );
 
 		if ( ! isset( $args['headers'] ) || ! is_array( $args['headers'] ) ) {
 			$args['headers'] = array();
 		}
-		$args['headers']['Host'] = 'localhost:8888';
+		$args['headers']['Host'] = $host;
 
 		$rewriting = true;
 		$response  = wp_remote_request( $rewritten, $args );
