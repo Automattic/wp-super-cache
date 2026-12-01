@@ -3,3 +3,5 @@ node_modules/
 build/
 /package-lock.json
 .phpunit.cache/
+.wp-env.override.json
+.wp-env.tests.override.json

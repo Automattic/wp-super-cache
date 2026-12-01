@@ -62,8 +62,18 @@ Other useful targets:
 | `make cli` | Open a shell inside the `wp-cli` container |
 | `make wp CMD="super-cache status"` | Run an arbitrary `wp-cli` command |
 | `make logs` | Tail the WordPress container logs |
+| `make status` | Show whether this checkout's development and test sites are running, their URLs, and the install path, whose name the containers start with |
 | `make lint` / `make lint-fix` | Run / auto-fix PHPCS on changed PHP files |
 | `make lint-all` | Run PHPCS on the full codebase |
+
+Each checkout, such as a git worktree, gets its own containers. The development site uses port 8888 and the integration test site 8889. To run a second checkout at the same time, give it other ports in two gitignored files, which every `make` target then uses:
+
+```bash
+echo '{ "port": 8890 }' > .wp-env.override.json
+echo '{ "port": 8891 }' > .wp-env.tests.override.json
+```
+
+For a one-off, `WP_ENV_PORT` and `WP_ENV_TESTS_PORT` override them, e.g. `WP_ENV_PORT=8892 make up`.
 
 The seed script tags every item it creates with `_wpsc_seed=1` post meta, so `make unseed` only removes content it generated — it will not touch posts or pages you created by hand.
 
