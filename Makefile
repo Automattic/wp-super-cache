@@ -7,15 +7,17 @@ PLUGIN_NAME := wp-super-cache
 # Run `make install` (npm install) once to populate it.
 # wp-env names the containers after the checkout, so each worktree gets its own
 # site and database. To run a second checkout at the same time, give it other
-# ports, e.g. `make up PORT=8890` and `make test-integration TEST_PORT=8891`.
-PORT ?= 8888
-TEST_PORT ?= 8889
+# ports, e.g. `WP_ENV_PORT=8890 make up` and
+# `WP_ENV_TESTS_PORT=8891 make test-integration`. Both can also be passed as
+# make arguments. They're namespaced so a generic PORT in the shell is ignored.
+WP_ENV_PORT ?= 8888
+WP_ENV_TESTS_PORT ?= 8889
 WP_ENV_BIN := node_modules/.bin/wp-env
-WP_ENV := WP_ENV_PORT=$(PORT) $(WP_ENV_BIN)
+WP_ENV := WP_ENV_PORT=$(WP_ENV_PORT) $(WP_ENV_BIN)
 # The integration tests run in their own site from .wp-env.tests.json, with its
 # own database, so they never touch the development site. wp-env has deprecated
 # its built-in tests containers in favour of a separate config like this.
-WP_ENV_TESTS := WP_ENV_PORT=$(TEST_PORT) $(WP_ENV_BIN) --config=.wp-env.tests.json
+WP_ENV_TESTS := WP_ENV_PORT=$(WP_ENV_TESTS_PORT) $(WP_ENV_BIN) --config=.wp-env.tests.json
 
 # Guard: any wp-env target depends on this. If the binary is missing the recipe
 # below runs and exits with a helpful message; if it exists, it's up to date and
@@ -38,7 +40,9 @@ up: $(WP_ENV_BIN) ## Start WordPress in Docker (http://localhost:8888, admin/pas
 
 down: $(WP_ENV_BIN) ## Stop the development and test containers
 	$(WP_ENV) stop
-	$(WP_ENV_TESTS) stop
+	@# The test site only exists after `make test-integration`; wp-env exits 1
+	@# when asked to stop a site it never created, so don't fail on it.
+	-$(WP_ENV_TESTS) stop
 
 destroy: $(WP_ENV_BIN) ## Remove the development and test containers and their databases
 	$(WP_ENV) destroy
