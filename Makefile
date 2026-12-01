@@ -6,18 +6,22 @@ PLUGIN_NAME := wp-super-cache
 # it via `npx --yes` on every call, which needs registry access on each run.
 # Run `make install` (npm install) once to populate it.
 # wp-env names the containers after the checkout, so each worktree gets its own
-# site and database. To run a second checkout at the same time, give it other
-# ports, e.g. `WP_ENV_PORT=8890 make up` and
-# `WP_ENV_TESTS_PORT=8891 make test-integration`. Both can also be passed as
-# make arguments. They're namespaced so a generic PORT in the shell is ignored.
-WP_ENV_PORT ?= 8888
-WP_ENV_TESTS_PORT ?= 8889
+# site and database. The development site uses 8888 and the test site 8889,
+# from .wp-env.json and .wp-env.tests.json. A second checkout running at the
+# same time needs other ports: put them in .wp-env.override.json and
+# .wp-env.tests.override.json (both gitignored), e.g. { "port": 8890 } and
+# { "port": 8891 }, and every make target uses them. For a one-off,
+# WP_ENV_PORT and WP_ENV_TESTS_PORT override the files, from the environment or
+# as make arguments. They're namespaced so a generic PORT in the shell is ignored.
 WP_ENV_BIN := node_modules/.bin/wp-env
-WP_ENV := WP_ENV_PORT=$(WP_ENV_PORT) $(WP_ENV_BIN)
+# Only pass WP_ENV_PORT when it's set, so the config files decide otherwise.
+WP_ENV := $(if $(WP_ENV_PORT),WP_ENV_PORT=$(WP_ENV_PORT) )$(WP_ENV_BIN)
 # The integration tests run in their own site from .wp-env.tests.json, with its
 # own database, so they never touch the development site. wp-env has deprecated
 # its built-in tests containers in favour of a separate config like this.
-WP_ENV_TESTS := WP_ENV_PORT=$(WP_ENV_TESTS_PORT) $(WP_ENV_BIN) --config=.wp-env.tests.json
+# wp-env reads WP_ENV_PORT for any config, so drop an exported one here or the
+# test site would take the development site's port.
+WP_ENV_TESTS := $(if $(WP_ENV_TESTS_PORT),WP_ENV_PORT=$(WP_ENV_TESTS_PORT),env -u WP_ENV_PORT) $(WP_ENV_BIN) --config=.wp-env.tests.json
 
 # Guard: any wp-env target depends on this. If the binary is missing the recipe
 # below runs and exits with a helpful message; if it exists, it's up to date and
