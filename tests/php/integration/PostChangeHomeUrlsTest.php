@@ -199,6 +199,50 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Stand in for WPML's public filters, with English as the default language
+	 * and Spanish in the /es/ directory.
+	 *
+	 * @param int[] $spanish      Post IDs whose language is Spanish.
+	 * @param int[] $translations Spanish translation for each English post ID.
+	 */
+	private function fake_wpml( array $spanish, array $translations = array() ) {
+		add_filter(
+			'wpml_element_language_code',
+			static function ( $lang, $args ) use ( $spanish ) {
+				return in_array( (int) $args['element_id'], $spanish, true ) ? 'es' : 'en';
+			},
+			10,
+			2
+		);
+		add_filter(
+			'wpml_default_language',
+			static function () {
+				return 'en';
+			}
+		);
+		add_filter(
+			'wpml_permalink',
+			static function ( $url, $lang ) {
+				if ( 'es' !== $lang ) {
+					return $url;
+				}
+				$home = home_url( '/' );
+				return str_starts_with( $url, $home . 'es/' ) ? $url : $home . 'es/' . substr( $url, strlen( $home ) );
+			},
+			10,
+			2
+		);
+		add_filter(
+			'wpml_object_id',
+			static function ( $id, $type, $return_original, $lang ) use ( $translations ) {
+				return ( 'es' === $lang && isset( $translations[ $id ] ) ) ? $translations[ $id ] : null;
+			},
+			10,
+			4
+		);
+	}
+
+	/**
 	 * The site's own home page is cleared on every post change. This is what
 	 * the plugin always did; it moved onto the filter's default list.
 	 */
@@ -303,5 +347,49 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 
 		$this->assertFileDoesNotExist( $page, 'The cached /?lang=es page was left in place.' );
 		$this->assertFileDoesNotExist( $meta, 'The meta file for /?lang=es was left in place.' );
+	}
+
+	/**
+	 * With WPML installed, saving a Spanish post clears the Spanish home page.
+	 * This is the bug in the WPML report, fixed without any code on their side.
+	 */
+	public function test_wpml_spanish_post_clears_the_spanish_home() {
+		$post_id = $this->make_post();
+		$this->fake_wpml( array( $post_id ) );
+		$es_home = $this->cache_page( '/es/' );
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertCacheCleared( $es_home );
+	}
+
+	/**
+	 * With a static front page, WPML lists Spanish posts on the Spanish
+	 * translation of the posts page, under its own slug.
+	 */
+	public function test_wpml_spanish_post_clears_the_translated_posts_page() {
+		$page     = function ( $slug ) {
+			return self::factory()->post->create(
+				array(
+					'post_type'   => 'page',
+					'post_name'   => $slug,
+					'post_status' => 'publish',
+				)
+			);
+		};
+		$front    = $page( 'front' );
+		$news     = $page( 'news' );
+		$noticias = $page( 'noticias' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		update_option( 'page_for_posts', $news );
+
+		$post_id = $this->make_post();
+		$this->fake_wpml( array( $post_id, $noticias ), array( $news => $noticias ) );
+		$es_posts_page = $this->cache_page( '/es/noticias/' );
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertCacheCleared( $es_posts_page );
 	}
 }

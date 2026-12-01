@@ -31,6 +31,7 @@ registrations. Admin-only function clusters live in dedicated `inc/` files.
 | `inc/admin-notices.php` | Admin notices, plugin-row UI, the front-page site check |
 | `inc/admin-ui.php` | The settings screen: menus, enqueues, the renderer (incl. inline JS), tabs, render helpers |
 | `inc/delete-cache-button.php`, `inc/preload-notification.php` | Pre-existing standalone admin features |
+| `inc/wpml.php` | WPML support: clears a language's home and posts page when a post in that language changes |
 
 The `inc/` files are loaded by the `require_once` block at the top of
 `wp-cache.php`, which runs before `wpsc_init()`, so relocated functions are
