@@ -3638,6 +3638,80 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
 	return true;
 }
 
+/**
+ * Home pages to clear when a post changes.
+ *
+ * A post is listed on the home page, and on the posts page when the front page
+ * is static. Multilingual plugins that put languages in directories have one of
+ * each per language, such as /es/, and add them through the filter. See #1122.
+ *
+ * @since 3.1.6
+ *
+ * @param int $post_id The post that changed.
+ * @return array Absolute URLs.
+ */
+function wpsc_post_change_home_urls( $post_id ) {
+	$urls = array( home_url( '/' ) );
+
+	$page_for_posts = (int) get_option( 'page_for_posts' );
+	if ( 'page' === get_option( 'show_on_front' ) && $page_for_posts ) {
+		$urls[] = get_permalink( $page_for_posts );
+	}
+
+	/**
+	 * Filters the home pages cleared when a post changes.
+	 *
+	 * Each URL's own cached page and its paginated page/ pages are cleared,
+	 * not the pages below it. URLs on another host or with a query string are
+	 * skipped.
+	 *
+	 * @since 3.1.6
+	 *
+	 * @param array $urls    Absolute URLs.
+	 * @param int   $post_id The post that changed.
+	 */
+	return (array) apply_filters( 'wpsc_post_change_home_urls', $urls, $post_id );
+}
+
+/**
+ * Path of a URL on this site relative to the home URL, spelled like the
+ * supercache directory for it.
+ *
+ * Compared by host and path, not as strings, so an https URL still matches an
+ * http home option.
+ *
+ * @since 3.1.6
+ *
+ * @param mixed $url Absolute URL.
+ * @return string|false Path with leading and trailing slashes, or false when the
+ *                      URL is not on this site or carries a query string.
+ */
+function wpsc_home_relative_path( $url ) {
+	if ( ! is_string( $url ) ) {
+		return false;
+	}
+
+	$home = wp_parse_url( get_option( 'home' ) );
+	$url  = wp_parse_url( $url );
+	if ( ! is_array( $home ) || ! is_array( $url ) || isset( $url['query'] ) || ! isset( $url['host'] ) || ! isset( $home['host'] ) ) {
+		return false;
+	}
+	if ( strtolower( $url['host'] ) !== strtolower( $home['host'] ) ) {
+		return false;
+	}
+
+	$path      = isset( $url['path'] ) ? $url['path'] : '/';
+	$home_path = isset( $home['path'] ) ? untrailingslashit( $home['path'] ) : '';
+	if ( '' !== $home_path ) {
+		if ( $path !== $home_path && ! str_starts_with( $path, $home_path . '/' ) ) {
+			return false;
+		}
+		$path = substr( $path, strlen( $home_path ) );
+	}
+
+	return wpsc_normalize_uri_case( trailingslashit( '/' . ltrim( $path, '/' ) ) );
+}
+
 function wp_cache_post_change( $post_id ) {
 	global $file_prefix, $cache_path, $blog_id, $super_cache_enabled, $blog_cache_dir, $wp_cache_refresh_single_only;
 	static $last_processed = -1;
@@ -3716,21 +3790,20 @@ function wp_cache_post_change( $post_id ) {
 		return false;
 	}
 	if ( $all == true ) {
-		wp_cache_debug( 'Post change: supercache enabled: deleting cache files in ' . $dir );
-		wpsc_rebuild_files( $dir );
-		do_action( 'gc_cache', 'prune', 'homepage' );
-		if ( get_option( 'show_on_front' ) == 'page' ) {
-			wp_cache_debug( 'Post change: deleting page_on_front and page_for_posts pages.', 4 );
-			wp_cache_debug( 'Post change: page_on_front ' . get_option( 'page_on_front' ), 4 );
-			/**
-			 * It's possible that page_for_posts is zero.
-			 * Quick fix to reduce issues in debugging.
-			 */
-			wp_cache_debug( 'Post change: page_for_posts ' . get_option( 'page_for_posts' ), 4 );
-			if ( get_option( 'page_for_posts' ) ) {
-				$permalink = wpsc_normalize_uri_case( trailingslashit( str_replace( get_option( 'home' ), '', get_permalink( get_option( 'page_for_posts' ) ) ) ) );
-				wp_cache_debug( 'Post change: Deleting files in: ' . str_replace( '//', '/', $dir . $permalink ) );
-				wpsc_rebuild_files( $dir . $permalink );
+		foreach ( wpsc_post_change_home_urls( $post_id ) as $url ) {
+			$permalink = wpsc_home_relative_path( $url );
+			if ( false === $permalink ) {
+				wp_cache_debug( 'Post change: not a URL on this site, skipping: ' . ( is_string( $url ) ? $url : gettype( $url ) ) );
+				continue;
+			}
+			$home_dir = $dir . ltrim( $permalink, '/' );
+			wp_cache_debug( 'Post change: deleting cache files in ' . $home_dir );
+			wpsc_rebuild_files( $home_dir );
+			if ( '/' === $permalink ) {
+				do_action( 'gc_cache', 'prune', 'homepage' );
+			} else {
+				// The site root's page/ was already pruned by wp_cache_post_id_gc().
+				prune_super_cache( $home_dir . 'page/', true );
 				do_action( 'gc_cache', 'prune', $permalink );
 			}
 		}
