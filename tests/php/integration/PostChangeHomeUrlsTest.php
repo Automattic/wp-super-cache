@@ -10,6 +10,10 @@
  * only the site root was cleared and /es/ kept serving the old title until the
  * cache expired. See #1122.
  *
+ * Languages passed as a parameter (/?lang=es) need no filter: a URL with a query
+ * string never gets a supercache file, only a legacy wp-cache file, and those
+ * are cleared for every non-post page on a post change.
+ *
  * Integration tier: needs posts, options, permalinks and a real filesystem.
  *
  * @package automattic/wp-super-cache
@@ -260,5 +264,44 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		wp_cache_post_change( $post_id );
 
 		$this->assertCacheCleared( $posts_page );
+	}
+
+	/**
+	 * A language home in parameter mode (/?lang=es) is cleared without the
+	 * filter. Query-string pages are cached only as legacy wp-cache files, and
+	 * the post change clears every one that is not tied to a post.
+	 */
+	public function test_language_home_in_parameter_mode_is_cleared() {
+		$post_id = $this->make_post();
+
+		$blog_dir = $GLOBALS['blog_cache_dir'];
+		foreach ( array( $blog_dir, $blog_dir . 'meta/' ) as $dir ) {
+			if ( ! is_dir( $dir ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
+				mkdir( $dir, 0777, true );
+				$this->created_dirs[] = $dir;
+			}
+		}
+
+		$name  = 'wp-cache-' . md5( 'localhost/?lang=es' ) . '.php';
+		$page  = $blog_dir . $name;
+		$meta  = $blog_dir . 'meta/' . $name;
+		$entry = array(
+			'uri'     => 'localhost/?lang=es',
+			'blog_id' => $GLOBALS['blog_id'],
+			'post'    => 0,
+			'key'     => 'localhost/?lang=es',
+		);
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
+		file_put_contents( $page, '<?php die(); ?><html>cached</html>' );
+		file_put_contents( $meta, '<?php die(); ?>' . wp_json_encode( $entry ) );
+		// phpcs:enable WordPress.WP.AlternativeFunctions.file_put_contents
+		$this->created_files[] = $page;
+		$this->created_files[] = $meta;
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertFileDoesNotExist( $page, 'The cached /?lang=es page was left in place.' );
+		$this->assertFileDoesNotExist( $meta, 'The meta file for /?lang=es was left in place.' );
 	}
 }

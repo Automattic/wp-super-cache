@@ -3645,7 +3645,7 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
  * is static. Multilingual plugins that put languages in directories have one of
  * each per language, such as /es/, and add them through the filter. See #1122.
  *
- * @since 3.1.6
+ * @since $$next-version$$
  *
  * @param int $post_id The post that changed.
  * @return array Absolute URLs.
@@ -3665,7 +3665,7 @@ function wpsc_post_change_home_urls( $post_id ) {
 	 * not the pages below it. URLs on another host or with a query string are
 	 * skipped.
 	 *
-	 * @since 3.1.6
+	 * @since $$next-version$$
 	 *
 	 * @param array $urls    Absolute URLs.
 	 * @param int   $post_id The post that changed.
@@ -3680,7 +3680,7 @@ function wpsc_post_change_home_urls( $post_id ) {
  * Compared by host and path, not as strings, so an https URL still matches an
  * http home option.
  *
- * @since 3.1.6
+ * @since $$next-version$$
  *
  * @param mixed $url Absolute URL.
  * @return string|false Path with leading and trailing slashes, or false when the
