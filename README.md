@@ -62,6 +62,7 @@ Other useful targets:
 | `make cli` | Open a shell inside the `wp-cli` container |
 | `make wp CMD="super-cache status"` | Run an arbitrary `wp-cli` command |
 | `make logs` | Tail the WordPress container logs |
+| `make status` | Show whether this checkout's development and test sites are running, their URLs, and the install path, whose name the containers start with |
 | `make lint` / `make lint-fix` | Run / auto-fix PHPCS on changed PHP files |
 | `make lint-all` | Run PHPCS on the full codebase |
 
