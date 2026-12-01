@@ -40,11 +40,6 @@ emit() { # file line message
 check_line() { # file line content
 	local f="$1" ln="$2" line="$3"
 
-	# The tooling scripts necessarily contain the token and example tags.
-	case "$f" in
-		scripts/check-next-version-tag.sh|scripts/replace-next-version-tag.sh) return ;;
-	esac
-
 	# Only care about version doc tags / deprecation calls.
 	case "$line" in
 		*'@since'*|*'@deprecated'*|*_deprecated_*) ;;
@@ -88,6 +83,7 @@ while IFS= read -r raw; do
 			newline=$((newline + 1))
 			;;
 	esac
-done < <(git diff -U0 "$RANGE" HEAD -- . 2>/dev/null)
+# Release tooling necessarily contains the token and example tags.
+done < <(git diff -U0 "$RANGE" HEAD -- . ':!scripts/' ':!.github/' 2>/dev/null)
 
 exit "$exit_code"

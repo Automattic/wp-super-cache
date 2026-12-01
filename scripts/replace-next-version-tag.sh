@@ -72,35 +72,28 @@ VE=$(sed 's/[&\\/]/\\&/g' <<<"$VERSION")
 
 cd "$BASE"
 EXIT=0
-for FILE in $(git ls-files); do
-	# The tooling that defines and checks the token has to keep it. The 3.1.2
-	# release rewrote the checker and its workflow, and the lint then rejected
-	# the real placeholder on every PR.
-	case "$FILE" in
-		scripts/replace-next-version-tag.sh|scripts/check-next-version-tag.sh|.github/workflows/lint-next-version.yml) continue ;;
-	esac
-	grep -F -q '$$next-version$$' "$FILE" 2>/dev/null || continue
+T='\$\$next-version\$\$'
+# Release tooling defines and checks the token, so it has to keep it.
+while IFS= read -r FILE; do
 	debug "Processing $FILE"
 
 	# Only the patterns listed in usage(). A token anywhere else is left alone and
 	# reported below, rather than silently replaced.
 	sed -i.bak -E \
-		-e 's!(@since[[:space:]]+)\$\$next-version\$\$!\1'"$VE"'!' \
-		-e 's!(@deprecated([[:space:]]+since)?[[:space:]]+)\$\$next-version\$\$!\1'"$VE"'!' \
-		-e "s!^(	+_deprecated_[a-z_]+\(.*'[^']*)\\\$\\\$next-version\\\$\\\$([^']*')!\1$VE\2!" \
+		-e "s!(@since[[:space:]]+)$T!\1$VE!" \
+		-e "s!(@deprecated([[:space:]]+since)?[[:space:]]+)$T!\1$VE!" \
+		-e "s!^(	+_deprecated_[a-z_]+\(.*'[^']*)$T([^']*')!\1$VE\2!" \
 		"$FILE"
 	rm "$FILE.bak" # We need a backup file because macOS requires it.
 
-	if grep -F -q '$$next-version$$' "$FILE"; then
+	while IFS=':' read -r LINE DUMMY; do
 		EXIT=1
-		while IFS=':' read -r LINE DUMMY; do
-			if [[ -n "$CI" ]]; then
-				echo "::error file=$FILE,line=$LINE::"'Unexpected `$$next-version$$` token.'
-			else
-				error "$FILE:$LINE:"' Unexpected `$$next-version$$` token.'
-			fi
-		done < <( grep --line-number -F '$$next-version$$' "$FILE" || echo "" )
-	fi
-done
+		if [[ -n "$CI" ]]; then
+			echo "::error file=$FILE,line=$LINE::"'Unexpected `$$next-version$$` token.'
+		else
+			error "$FILE:$LINE:"' Unexpected `$$next-version$$` token.'
+		fi
+	done < <( grep --line-number -F '$$next-version$$' "$FILE" )
+done < <( git grep -l -F '$$next-version$$' -- . ':!scripts/' ':!.github/' )
 
 exit $EXIT

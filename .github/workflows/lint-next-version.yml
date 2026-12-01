@@ -5,8 +5,8 @@ on:
 
 jobs:
   next-version-tags:
-    # Release PRs are exempt. prepare-release.mjs rewrites every $$next-version$$
-    # to the real version as part of cutting the branch, so the substituted @since
+    # Release PRs are exempt. prepare-release.mjs rewrites the $$next-version$$ doc
+    # tags to the real version as part of cutting the branch, so the substituted @since
     # lines fail this check on every release. Feature PRs, where a hand-written
     # version is a genuine mistake, are what it exists for.
     #
