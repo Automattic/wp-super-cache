@@ -39,9 +39,10 @@ up: $(WP_ENV_BIN) ## Start WordPress in Docker (http://localhost:8888, admin/pas
 	$(WP_ENV) start
 
 down: $(WP_ENV_BIN) ## Stop the development and test containers
-	$(WP_ENV) stop
-	@# The test site only exists after `make test-integration`; wp-env exits 1
-	@# when asked to stop a site it never created, so don't fail on it.
+	@# Either site may never have been started (the test site only exists after
+	@# `make test-integration`). wp-env exits 1 when asked to stop a site it never
+	@# created, so don't fail on it: stopping nothing is still success.
+	-$(WP_ENV) stop
 	-$(WP_ENV_TESTS) stop
 
 destroy: $(WP_ENV_BIN) ## Remove the development and test containers and their databases
