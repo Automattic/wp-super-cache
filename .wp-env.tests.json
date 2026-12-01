@@ -1,6 +1,6 @@
 {
 	"core": null,
-	"plugins": [ "." ],
+	"plugins": [],
 	"port": 8889,
 	"testsEnvironment": false,
 	"config": {

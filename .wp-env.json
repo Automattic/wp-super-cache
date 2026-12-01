@@ -1,6 +1,6 @@
 {
 	"core": null,
-	"plugins": [ "." ],
+	"plugins": [],
 	"port": 8888,
 	"testsEnvironment": false,
 	"config": {
@@ -12,5 +12,8 @@
 		"wp-content/plugins/wp-super-cache": ".",
 		"wp-content/mu-plugins": "./tests/dev/mu-plugins"
 	},
-	"phpVersion": "8.3"
+	"phpVersion": "8.3",
+	"lifecycleScripts": {
+		"afterStart": "node_modules/.bin/wp-env run cli wp plugin activate wp-super-cache"
+	}
 }
