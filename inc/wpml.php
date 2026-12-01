@@ -7,8 +7,9 @@
  * site root that wp_cache_post_change() clears by default. See #1122. The
  * translated posts page of a static front page is not covered.
  *
- * Uses only WPML's public filters, so it does nothing when WPML is not active:
- * wpml_element_language_code then returns null. For the other WPML URL formats,
+ * Uses only WPML's public filters, so it does nothing unless something answers
+ * wpml_element_language_code. Besides WPML, plugins that implement WPML's
+ * filters, such as Polylang, will trigger it too; that is untested. For the other WPML URL formats,
  * see PostChangeHomeUrlsTest.
  *
  * @package automattic/wp-super-cache
@@ -17,10 +18,11 @@
 /**
  * Add the home page of the post's language.
  *
- * These are the WPML calls the WPML team tested in the #1122 report. Their
- * version skipped posts in the default language, which misses /en/ when WPML
- * puts the default language in a directory too; when it doesn't,
- * wpml_permalink returns the root, which is already on the list.
+ * These are the WPML calls the WPML team tested in the #1122 report, except
+ * that the home URL comes from the option rather than home_url(). Their version
+ * skipped posts in the default language, which misses /en/ when WPML puts the
+ * default language in a directory too; when it doesn't, wpml_permalink returns
+ * the root, which is already on the list.
  *
  * @since $$next-version$$
  *
@@ -38,7 +40,9 @@ function wpsc_wpml_post_change_home_urls( $urls, $post_id ) {
 		)
 	);
 	if ( $lang ) {
-		$urls[] = apply_filters( 'wpml_permalink', home_url( '/' ), $lang );
+		// The option, not home_url(), which WPML has already filtered to the
+		// current language.
+		$urls[] = apply_filters( 'wpml_permalink', trailingslashit( get_option( 'home' ) ), $lang );
 	}
 	return $urls;
 }

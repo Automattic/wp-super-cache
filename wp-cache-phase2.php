@@ -3695,12 +3695,16 @@ function wpsc_home_relative_path( $url ) {
 
 	$home = wp_parse_url( get_option( 'home' ) );
 	$url  = wp_parse_url( $url );
-	if ( ! isset( $url['host'] ) || isset( $url['query'] ) || strtolower( $url['host'] ) !== strtolower( $home['host'] ) ) {
+	if ( ! isset( $url['host'] ) || ! isset( $home['host'] ) || isset( $url['query'] ) ) {
+		return false;
+	}
+	if ( strtolower( $url['host'] ) !== strtolower( $home['host'] ) ) {
 		return false;
 	}
 
-	$path      = isset( $url['path'] ) ? $url['path'] : '/';
-	$home_path = isset( $home['path'] ) ? untrailingslashit( $home['path'] ) : '';
+	// Compared in the spelling of the cache folders, so case doesn't matter.
+	$path      = wpsc_normalize_uri_case( isset( $url['path'] ) ? $url['path'] : '/' );
+	$home_path = wpsc_normalize_uri_case( isset( $home['path'] ) ? untrailingslashit( $home['path'] ) : '' );
 	if ( '' !== $home_path ) {
 		if ( $path !== $home_path && ! str_starts_with( $path, $home_path . '/' ) ) {
 			return false;
@@ -3708,7 +3712,7 @@ function wpsc_home_relative_path( $url ) {
 		$path = substr( $path, strlen( $home_path ) );
 	}
 
-	return wpsc_normalize_uri_case( trailingslashit( '/' . ltrim( $path, '/' ) ) );
+	return trailingslashit( '/' . ltrim( $path, '/' ) );
 }
 
 function wp_cache_post_change( $post_id ) {
@@ -3789,12 +3793,18 @@ function wp_cache_post_change( $post_id ) {
 		return false;
 	}
 	if ( $all == true ) {
+		// The site root is always cleared, whatever the filter returns, and each
+		// path only once.
+		$permalinks = array( '/' => true );
 		foreach ( wpsc_post_change_home_urls( $post_id ) as $url ) {
 			$permalink = wpsc_home_relative_path( $url );
 			if ( false === $permalink ) {
 				wp_cache_debug( 'Post change: not a URL on this site, skipping: ' . ( is_string( $url ) ? $url : gettype( $url ) ) );
 				continue;
 			}
+			$permalinks[ $permalink ] = true;
+		}
+		foreach ( array_keys( $permalinks ) as $permalink ) {
 			$home_dir = $dir . ltrim( $permalink, '/' );
 			wp_cache_debug( 'Post change: deleting cache files in ' . $home_dir );
 			wpsc_rebuild_files( $home_dir );

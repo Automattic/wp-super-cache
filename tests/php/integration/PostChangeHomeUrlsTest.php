@@ -220,7 +220,7 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 				if ( 'en' === $lang && ! $default_in_a_directory ) {
 					return $url;
 				}
-				$home = home_url( '/' );
+				$home = trailingslashit( get_option( 'home' ) );
 				return $home . $lang . '/' . substr( $url, strlen( $home ) );
 			},
 			10,
@@ -389,5 +389,91 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		wp_cache_post_change( $post_id );
 
 		$this->assertFileDoesNotExist( $en_home );
+	}
+
+	/**
+	 * WPML filters home_url() to the editor's language. Saving a German post
+	 * while working in Spanish still clears /de/, not /de/es/ or /es/.
+	 */
+	public function test_wpml_clears_the_post_language_home_whatever_the_current_language() {
+		$post_id = $this->make_post();
+		$this->fake_wpml( array( $post_id => 'de' ) );
+		$de_home = $this->cache_page( '/de/' );
+		add_filter(
+			'home_url',
+			static function ( $url, $path ) {
+				return '/' === $path ? $url . 'es/' : $url;
+			},
+			10,
+			2
+		);
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertFileDoesNotExist( $de_home );
+	}
+
+	/**
+	 * The site home is cleared even if a callback on the filter drops it.
+	 */
+	public function test_site_home_is_cleared_when_a_filter_drops_it() {
+		$post_id = $this->make_post();
+		$home    = $this->cache_page( '/' );
+		add_filter( 'wpsc_post_change_home_urls', '__return_empty_array' );
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertFileDoesNotExist( $home );
+	}
+
+	/**
+	 * A URL that appears twice is cleared once, so gc_cache listeners don't
+	 * repeat their work. WPML returns the root for default-language posts.
+	 */
+	public function test_a_home_on_the_list_twice_is_cleared_once() {
+		$post_id = $this->make_post();
+		$this->fake_wpml( array() );
+		$homepage_prunes = 0;
+		add_action(
+			'gc_cache',
+			static function ( $action, $dir ) use ( &$homepage_prunes ) {
+				if ( 'homepage' === $dir ) {
+					++$homepage_prunes;
+				}
+			},
+			10,
+			2
+		);
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertSame( 1, $homepage_prunes );
+	}
+
+	/** A home option with no host matches nothing, without PHP warnings. */
+	public function test_home_relative_path_rejects_everything_when_home_has_no_host() {
+		add_filter(
+			'pre_option_home',
+			static function () {
+				return '/';
+			}
+		);
+
+		$this->assertFalse( wpsc_home_relative_path( 'http://localhost/es/' ) );
+	}
+
+	/**
+	 * Cache folders are lowercase, so a subdirectory install matches its home
+	 * path whatever its case.
+	 */
+	public function test_home_relative_path_ignores_the_case_of_the_home_path() {
+		add_filter(
+			'pre_option_home',
+			static function () {
+				return 'http://localhost/Blog';
+			}
+		);
+
+		$this->assertSame( '/es/', wpsc_home_relative_path( 'http://localhost/blog/es/' ) );
 	}
 }
