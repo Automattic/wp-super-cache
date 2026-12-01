@@ -5,8 +5,11 @@ PLUGIN_NAME := wp-super-cache
 # Use the locally-installed @wordpress/env (a devDependency) rather than fetching
 # it via `npx --yes` on every call, which needs registry access on each run.
 # Run `make install` (npm install) once to populate it.
+# wp-env names the containers after the checkout, so each worktree gets its own
+# site and database. To run a second checkout at the same time, give it other
+# ports: WP_ENV_PORT=8890 WP_ENV_TESTS_PORT=8891 make up
 WP_ENV_BIN := node_modules/.bin/wp-env
-WP_ENV := COMPOSE_PROJECT_NAME=$(PLUGIN_NAME) $(WP_ENV_BIN)
+WP_ENV := $(WP_ENV_BIN)
 
 # Guard: any wp-env target depends on this. If the binary is missing the recipe
 # below runs and exits with a helpful message; if it exists, it's up to date and
