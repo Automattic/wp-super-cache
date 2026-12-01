@@ -17,6 +17,7 @@
 
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
+. scripts/includes/next-version-pathspec.sh
 
 BASE="${1:-origin/trunk}"
 
@@ -83,9 +84,8 @@ while IFS= read -r raw; do
 			newline=$((newline + 1))
 			;;
 	esac
-# Release tooling necessarily contains the token and example tags. Skipping the
-# whole of scripts/ and .github/ matches what replace-next-version-tag.sh skips;
-# neither holds plugin code with @since tags.
-done < <(git diff -U0 "$RANGE" HEAD -- . ':!scripts/' ':!.github/' 2>/dev/null)
+# The same paths the release replaces: not the tooling, and not markdown, which
+# may quote a past version.
+done < <(git diff -U0 "$RANGE" HEAD -- "${NEXT_VERSION_PATHSPEC[@]}" 2>/dev/null)
 
 exit "$exit_code"

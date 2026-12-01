@@ -7,6 +7,7 @@ set -eo pipefail
 BASE=$(cd $(dirname "${BASH_SOURCE[0]}")/.. && pwd)
 . "$BASE/scripts/includes/chalk-lite.sh"
 . "$BASE/scripts/includes/proceed_p.sh"
+. "$BASE/scripts/includes/next-version-pathspec.sh"
 
 # Print help and exit.
 function usage {
@@ -70,21 +71,22 @@ fi
 VE=$(sed 's/[&\\/]/\\&/g' <<<"$VERSION")
 
 cd "$BASE"
-# Every token is replaced, except in the release tooling under scripts/ and
-# .github/, which defines and checks the token, and in markdown docs, which
-# explain it. Both have to keep it. -z keeps non-ASCII paths unquoted.
+# -z keeps non-ASCII paths unquoted.
 while IFS= read -r -d '' FILE; do
 	debug "Processing $FILE"
 	sed -i.bak -e 's!\$\$next-version\$\$!'"$VE"'!g' "$FILE"
 	rm "$FILE.bak" # We need a backup file because macOS requires it.
-done < <( git grep -lz -F '$$next-version$$' -- . ':!scripts/' ':!.github/' ':!*.md' )
+done < <( git grep -lz -F '$$next-version$$' -- "${NEXT_VERSION_PATHSPEC[@]}" )
 
 # The loop above can't see git grep fail, so check the result instead.
 # git grep exits 1 when it finds nothing, which is what we want.
 LEFT=0
-git grep -q -F '$$next-version$$' -- . ':!scripts/' ':!.github/' ':!*.md' || LEFT=$?
+git grep -q -F '$$next-version$$' -- "${NEXT_VERSION_PATHSPEC[@]}" || LEFT=$?
 case "$LEFT" in
-	0) die 'A $$next-version$$ token is still there after replacing.' ;;
+	0)
+		git grep -n -F '$$next-version$$' -- "${NEXT_VERSION_PATHSPEC[@]}" >&2
+		die 'These $$next-version$$ tokens are still there after replacing.'
+		;;
 	1) ;;
 	*) die "git grep failed (exit $LEFT), so tokens may not have been replaced." ;;
 esac

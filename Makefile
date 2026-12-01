@@ -57,7 +57,7 @@ test: ## Run the fast PHP smoke suite (no database, no Docker)
 	composer test-php
 
 test-release-scripts: ## Test the release script that fills in next-version tags
-	bash scripts/test-replace-next-version-tag.sh
+	bash scripts/test-next-version-tag.sh
 
 test-integration: $(WP_ENV_BIN) ## Run the full WordPress integration suite in Docker (auto-starts wp-env)
 	$(WP_ENV) start
