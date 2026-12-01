@@ -7,21 +7,21 @@ set -eo pipefail
 BASE=$(cd $(dirname "${BASH_SOURCE[0]}")/.. && pwd)
 . "$BASE/scripts/includes/chalk-lite.sh"
 . "$BASE/scripts/includes/proceed_p.sh"
+. "$BASE/scripts/includes/next-version-pathspec.sh"
 
 # Print help and exit.
 function usage {
 	cat <<-'EOH'
 		usage: $0 [-v] <version>
 
-		Replace the `$$next-version$$` token in doc tags with the specified version.
-		Recognized patterns:
+		Replace every `$$next-version$$` token with the specified version, except
+		in the release tooling under scripts/ and .github/ and in markdown files.
+		It is meant for:
 		 - `@since $$next-version$$`
 		 - `@deprecated $$next-version$$`
 		 - `@deprecated since $$next-version$$`
-		 - `_deprecated_function( ..., 'prefix-$$next-version$$' )`
-		   Other WordPress deprecation functions also work. The call must be on one
-		   line, indented with tabs, and the '$$next-version$$' token must be in a
-		   single-quoted string.
+		 - `_deprecated_function( ..., 'prefix-$$next-version$$' )`, and other
+		   WordPress deprecation functions
 	EOH
 	exit 1
 }
@@ -71,25 +71,22 @@ fi
 VE=$(sed 's/[&\\/]/\\&/g' <<<"$VERSION")
 
 cd "$BASE"
-EXIT=0
-for FILE in $(git ls-files); do
-	[ "$FILE" == "scripts/replace-next-version-tag.sh" ] && continue;
-	grep -F -q '$$next-version$$' "$FILE" 2>/dev/null || continue
+# -z keeps non-ASCII paths unquoted.
+while IFS= read -r -d '' FILE; do
 	debug "Processing $FILE"
-
-	sed -i.bak -E -e 's!\$\$next-version\$\$!'"$VE"'!g' "$FILE"
+	sed -i.bak -e 's!\$\$next-version\$\$!'"$VE"'!g' "$FILE"
 	rm "$FILE.bak" # We need a backup file because macOS requires it.
+done < <( git grep -lz -F '$$next-version$$' -- "${NEXT_VERSION_PATHSPEC[@]}" )
 
-	if grep -F -q '$$next-version$$' "$FILE"; then
-		EXIT=1
-		while IFS=':' read -r LINE DUMMY; do
-			if [[ -n "$CI" ]]; then
-				echo "::error file=$FILE,line=$LINE::"'Unexpected `$$next-version$$` token.'
-			else
-				error "$FILE:$LINE:"' Unexpected `$$next-version$$` token.'
-			fi
-		done < <( grep --line-number -F '$$next-version$$' "$FILE" || echo "" )
-	fi
-done
-
-exit $EXIT
+# The loop above can't see git grep fail, so check the result instead.
+# git grep exits 1 when it finds nothing, which is what we want.
+LEFT=0
+git grep -q -F '$$next-version$$' -- "${NEXT_VERSION_PATHSPEC[@]}" || LEFT=$?
+case "$LEFT" in
+	0)
+		git grep -n -F '$$next-version$$' -- "${NEXT_VERSION_PATHSPEC[@]}" >&2
+		die 'These $$next-version$$ tokens are still there after replacing.'
+		;;
+	1) ;;
+	*) die "git grep failed (exit $LEFT), so tokens may not have been replaced." ;;
+esac

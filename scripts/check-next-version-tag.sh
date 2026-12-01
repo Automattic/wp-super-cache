@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Read-only lint for the 3.1.2 placeholder convention.
+# Read-only lint for the $$next-version$$ placeholder convention.
 #
 # Inspects only the lines ADDED in this branch (vs. a base ref) and fails when a
 # new @since / @deprecated / _deprecated_*() introduces either:
@@ -17,6 +17,7 @@
 
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
+. scripts/includes/next-version-pathspec.sh
 
 BASE="${1:-origin/trunk}"
 
@@ -40,11 +41,6 @@ emit() { # file line message
 check_line() { # file line content
 	local f="$1" ln="$2" line="$3"
 
-	# The tooling scripts necessarily contain the token and example tags.
-	case "$f" in
-		scripts/check-next-version-tag.sh|scripts/replace-next-version-tag.sh) return ;;
-	esac
-
 	# Only care about version doc tags / deprecation calls.
 	case "$line" in
 		*'@since'*|*'@deprecated'*|*_deprecated_*) ;;
@@ -53,20 +49,20 @@ check_line() { # file line content
 	# Deliberate opt-out.
 	case "$line" in *next-version-ok*) return ;; esac
 	# Correct usage — the exact token.
-	case "$line" in *'3.1.2'*) return ;; esac
+	case "$line" in *'$$next-version$$'*) return ;; esac
 
 	# (a) Near-miss placeholder the exact-match release replacer would skip.
 	if printf '%s' "$line" | grep -Eiq \
 		'@(since|deprecated)([[:space:]]+since)?[[:space:]]+[^[:space:]]*next[-_]version|@(since|deprecated)([[:space:]]+since)?[[:space:]]+next([^[:alnum:]]|$)|_deprecated_[a-z]*\([^)]*next[-_]version'
 	then
-		emit "$f" "$ln" 'Malformed next-version placeholder — use the exact token 3.1.2 (run scripts/replace-next-version-tag.sh -h).'
+		emit "$f" "$ln" 'Malformed next-version placeholder — use the exact token $$next-version$$.'
 		return
 	fi
 
 	# (b) Hard-coded version where the placeholder should be used.
 	if printf '%s' "$line" | grep -Eiq '@(since|deprecated)([[:space:]]+since)?[[:space:]]+v?[0-9]+\.[0-9]+'
 	then
-		emit "$f" "$ln" 'Hard-coded version in a new @since/@deprecated — use 3.1.2 for unreleased code, or add "next-version-ok" if this records a real past release.'
+		emit "$f" "$ln" 'Hard-coded version in a new @since/@deprecated — use $$next-version$$ for unreleased code, or add "next-version-ok" if this records a real past release.'
 	fi
 }
 
@@ -88,6 +84,8 @@ while IFS= read -r raw; do
 			newline=$((newline + 1))
 			;;
 	esac
-done < <(git diff -U0 "$RANGE" HEAD -- . 2>/dev/null)
+# The same paths the release replaces: not the tooling, and not markdown, which
+# may quote a past version.
+done < <(git diff -U0 "$RANGE" HEAD -- "${NEXT_VERSION_PATHSPEC[@]}" 2>/dev/null)
 
 exit "$exit_code"

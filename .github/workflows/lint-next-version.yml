@@ -5,9 +5,10 @@ on:
 
 jobs:
   next-version-tags:
-    # Release PRs are exempt. prepare-release.mjs rewrites every 3.1.2
-    # to the real version as part of cutting the branch, so the substituted @since
-    # lines fail this check on every release. Feature PRs, where a hand-written
+    # Release PRs are exempt. prepare-release.mjs rewrites every $$next-version$$
+    # token outside the tooling and markdown to the real version as part of
+    # cutting the branch, so the substituted @since lines fail this check on
+    # every release. Feature PRs, where a hand-written
     # version is a genuine mistake, are what it exists for.
     #
     # This has to be a head_ref test rather than a `branches-ignore:` filter,
@@ -19,5 +20,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - name: Check 3.1.2 usage in added lines
+      - name: Check $$next-version$$ usage in added lines
         run: bash scripts/check-next-version-tag.sh "${{ github.event.pull_request.base.sha }}"
+
+  replace-next-version-tag:
+    # Not exempt for release PRs: the replacer is what cuts them.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Test the next-version release tooling
+        run: bash scripts/test-next-version-tag.sh
