@@ -82,7 +82,13 @@ for FILE in $(git ls-files); do
 	grep -F -q '$$next-version$$' "$FILE" 2>/dev/null || continue
 	debug "Processing $FILE"
 
-	sed -i.bak -E -e 's!\$\$next-version\$\$!'"$VE"'!g' "$FILE"
+	# Only the patterns listed in usage(). A token anywhere else is left alone and
+	# reported below, rather than silently replaced.
+	sed -i.bak -E \
+		-e 's!(@since[[:space:]]+)\$\$next-version\$\$!\1'"$VE"'!' \
+		-e 's!(@deprecated([[:space:]]+since)?[[:space:]]+)\$\$next-version\$\$!\1'"$VE"'!' \
+		-e "s!^(	+_deprecated_[a-z_]+\(.*'[^']*)\\\$\\\$next-version\\\$\\\$([^']*')!\1$VE\2!" \
+		"$FILE"
 	rm "$FILE.bak" # We need a backup file because macOS requires it.
 
 	if grep -F -q '$$next-version$$' "$FILE"; then
