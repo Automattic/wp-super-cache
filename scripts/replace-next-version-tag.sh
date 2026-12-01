@@ -14,7 +14,8 @@ function usage {
 		usage: $0 [-v] <version>
 
 		Replace every `$$next-version$$` token with the specified version, except
-		in the release tooling under scripts/ and .github/. It is meant for:
+		in the release tooling under scripts/ and .github/ and in markdown files.
+		It is meant for:
 		 - `@since $$next-version$$`
 		 - `@deprecated $$next-version$$`
 		 - `@deprecated since $$next-version$$`
@@ -70,9 +71,10 @@ VE=$(sed 's/[&\\/]/\\&/g' <<<"$VERSION")
 
 cd "$BASE"
 # Every token is replaced, except in the release tooling under scripts/ and
-# .github/, which defines and checks the token and has to keep it.
-while IFS= read -r FILE; do
+# .github/, which defines and checks the token, and in markdown docs, which
+# explain it. Both have to keep it. -z keeps non-ASCII paths unquoted.
+while IFS= read -r -d '' FILE; do
 	debug "Processing $FILE"
 	sed -i.bak -e 's!\$\$next-version\$\$!'"$VE"'!g' "$FILE"
 	rm "$FILE.bak" # We need a backup file because macOS requires it.
-done < <( git grep -l -F '$$next-version$$' -- . ':!scripts/' ':!.github/' )
+done < <( git grep -lz -F '$$next-version$$' -- . ':!scripts/' ':!.github/' ':!*.md' )

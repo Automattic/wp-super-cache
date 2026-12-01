@@ -6,9 +6,9 @@
 # depends on:
 #   - every $$next-version$$ token in plugin code is replaced, in any of the
 #     forms WordPress code uses, and the release does not stop on any of them;
-#   - the release tooling keeps its tokens. The 3.1.2 release rewrote them in
-#     check-next-version-tag.sh, and the lint then rejected the real placeholder
-#     on every PR.
+#   - the release tooling and markdown docs keep their tokens. The 3.1.2
+#     release rewrote them in check-next-version-tag.sh, and the lint then
+#     rejected the real placeholder on every PR.
 #
 # Usage: scripts/test-replace-next-version-tag.sh
 
@@ -24,12 +24,17 @@ fail() {
 }
 
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+DOCS_BEFORE=$(mktemp) # Outside the repo, so the replacer can't reach it.
+trap 'rm -rf "$TMP" "$DOCS_BEFORE"' EXIT
 
-mkdir -p "$TMP/scripts/includes" "$TMP/.github/workflows" "$TMP/inc"
+mkdir -p "$TMP/scripts/includes" "$TMP/.github/workflows" "$TMP/inc" "$TMP/docs"
 cp "$ROOT/scripts/replace-next-version-tag.sh" "$ROOT/scripts/check-next-version-tag.sh" "$TMP/scripts/"
 cp "$ROOT"/scripts/includes/*.sh "$TMP/scripts/includes/"
 cp "$ROOT/.github/workflows/lint-next-version.yml" "$TMP/.github/workflows/"
+
+# Docs that explain the convention have to keep the token too.
+echo "Use \`@since $TOKEN\` for new code." > "$TMP/docs/conventions.md"
+cp "$TMP/docs/conventions.md" "$DOCS_BEFORE"
 
 # Each line holds one token in a form plugin code might use.
 cat > "$TMP/inc/plugin code.php" <<EOF
@@ -47,6 +52,8 @@ function wpsc_old() {
 }
 EOF
 cp "$TMP/inc/plugin code.php" "$TMP/inc/expected.php"
+# git quotes non-ASCII paths unless asked not to.
+cp "$TMP/inc/plugin code.php" "$TMP/inc/café.php"
 sed -i.bak "s/\\\$\\\$next-version\\\$\\\$/9.9.9/g" "$TMP/inc/expected.php" && rm "$TMP/inc/expected.php.bak"
 
 (
@@ -64,9 +71,13 @@ STATUS=$?
 
 [ "$STATUS" -eq 0 ] || fail "replacer exited $STATUS: $OUTPUT"
 
-if ! diff -u "$TMP/inc/expected.php" "$TMP/inc/plugin code.php"; then
-	fail "plugin code was not fully replaced (diff above)"
-fi
+for f in "plugin code.php" "café.php"; do
+	if ! diff -u "$TMP/inc/expected.php" "$TMP/inc/$f"; then
+		fail "inc/$f was not fully replaced (diff above)"
+	fi
+done
+
+cmp -s "$DOCS_BEFORE" "$TMP/docs/conventions.md" || fail "docs/conventions.md was changed; docs must keep their tokens"
 
 for f in scripts/replace-next-version-tag.sh scripts/check-next-version-tag.sh .github/workflows/lint-next-version.yml; do
 	if ! cmp -s "$ROOT/$f" "$TMP/$f"; then

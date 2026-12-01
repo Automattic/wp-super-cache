@@ -88,6 +88,6 @@ i18n: ## Regenerate translation files (no-op: WPSC translations come from transl
 
 ## Help
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-22s\033[0m %s\n", $$1, $$2}'
 
 .PHONY: install install-hooks up down destroy logs cli wp seed unseed test test-release-scripts test-integration lint lint-all lint-fix release build i18n help
