@@ -54,7 +54,7 @@ check_line() { # file line content
 	if printf '%s' "$line" | grep -Eiq \
 		'@(since|deprecated)([[:space:]]+since)?[[:space:]]+[^[:space:]]*next[-_]version|@(since|deprecated)([[:space:]]+since)?[[:space:]]+next([^[:alnum:]]|$)|_deprecated_[a-z]*\([^)]*next[-_]version'
 	then
-		emit "$f" "$ln" 'Malformed next-version placeholder — use the exact token $$next-version$$ (run scripts/replace-next-version-tag.sh -h).'
+		emit "$f" "$ln" 'Malformed next-version placeholder — use the exact token $$next-version$$.'
 		return
 	fi
 
@@ -83,7 +83,9 @@ while IFS= read -r raw; do
 			newline=$((newline + 1))
 			;;
 	esac
-# Release tooling necessarily contains the token and example tags.
+# Release tooling necessarily contains the token and example tags. Skipping the
+# whole of scripts/ and .github/ matches what replace-next-version-tag.sh skips;
+# neither holds plugin code with @since tags.
 done < <(git diff -U0 "$RANGE" HEAD -- . ':!scripts/' ':!.github/' 2>/dev/null)
 
 exit "$exit_code"

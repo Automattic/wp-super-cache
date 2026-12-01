@@ -2,13 +2,14 @@
 #
 # Fixture test for replace-next-version-tag.sh.
 #
-# Runs the replacer on a throwaway git repo and checks the two rules a release
+# Runs the replacer on a throwaway git repo and checks the rules a release
 # depends on:
 #   - every $$next-version$$ token in plugin code is replaced, in any of the
 #     forms WordPress code uses, and the release does not stop on any of them;
 #   - the release tooling and markdown docs keep their tokens. The 3.1.2
 #     release rewrote them in check-next-version-tag.sh, and the lint then
-#     rejected the real placeholder on every PR.
+#     rejected the real placeholder on every PR;
+#   - if the replacer can't list files, it fails instead of shipping tokens.
 #
 # Usage: scripts/test-replace-next-version-tag.sh
 
@@ -60,7 +61,7 @@ sed -i.bak "s/\\\$\\\$next-version\\\$\\\$/9.9.9/g" "$TMP/inc/expected.php" && r
 	cd "$TMP" &&
 		git init -q &&
 		git add -A &&
-		git -c user.name=test -c user.email=test@example.com commit -q -m fixture
+		git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m fixture
 ) || {
 	echo "FAIL: could not set up the fixture repo" >&2
 	exit 1
@@ -84,6 +85,18 @@ for f in scripts/replace-next-version-tag.sh scripts/check-next-version-tag.sh .
 		fail "$f was changed; release tooling must keep its tokens"
 	fi
 done
+
+# If git grep can't list files, the release must stop rather than ship tokens.
+# A copy of the tooling outside any git repo makes git grep fail.
+NOGIT=$(mktemp -d)
+trap 'rm -rf "$TMP" "$DOCS_BEFORE" "$NOGIT"' EXIT
+mkdir -p "$NOGIT/scripts/includes"
+cp "$ROOT/scripts/replace-next-version-tag.sh" "$NOGIT/scripts/"
+cp "$ROOT"/scripts/includes/*.sh "$NOGIT/scripts/includes/"
+echo "<?php // @since $TOKEN" > "$NOGIT/plugin.php"
+if GIT_CEILING_DIRECTORIES="$NOGIT" bash "$NOGIT/scripts/replace-next-version-tag.sh" 9.9.9 </dev/null >/dev/null 2>&1; then
+	fail "replacer exited 0 when git grep could not run"
+fi
 
 if [ "$FAILED" -eq 0 ]; then
 	echo "OK: replace-next-version-tag.sh"

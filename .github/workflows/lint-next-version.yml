@@ -6,8 +6,9 @@ on:
 jobs:
   next-version-tags:
     # Release PRs are exempt. prepare-release.mjs rewrites every $$next-version$$
-    # token to the real version as part of cutting the branch, so the substituted @since
-    # lines fail this check on every release. Feature PRs, where a hand-written
+    # token outside the tooling and markdown to the real version as part of
+    # cutting the branch, so the substituted @since lines fail this check on
+    # every release. Feature PRs, where a hand-written
     # version is a genuine mistake, are what it exists for.
     #
     # This has to be a head_ref test rather than a `branches-ignore:` filter,

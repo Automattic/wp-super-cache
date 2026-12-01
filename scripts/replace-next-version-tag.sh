@@ -78,3 +78,13 @@ while IFS= read -r -d '' FILE; do
 	sed -i.bak -e 's!\$\$next-version\$\$!'"$VE"'!g' "$FILE"
 	rm "$FILE.bak" # We need a backup file because macOS requires it.
 done < <( git grep -lz -F '$$next-version$$' -- . ':!scripts/' ':!.github/' ':!*.md' )
+
+# The loop above can't see git grep fail, so check the result instead.
+# git grep exits 1 when it finds nothing, which is what we want.
+LEFT=0
+git grep -q -F '$$next-version$$' -- . ':!scripts/' ':!.github/' ':!*.md' || LEFT=$?
+case "$LEFT" in
+	0) die 'A $$next-version$$ token is still there after replacing.' ;;
+	1) ;;
+	*) die "git grep failed (exit $LEFT), so tokens may not have been replaced." ;;
+esac
