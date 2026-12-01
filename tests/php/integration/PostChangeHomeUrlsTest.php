@@ -37,6 +37,14 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	 */
 	private $created_dirs = array();
 
+	/**
+	 * Contents of files that existed before write_file() overwrote them, put back
+	 * in tear_down(). Under wp-env the root fixture is the site's real cached home.
+	 *
+	 * @var array<string,string>
+	 */
+	private $backups = array();
+
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
 		self::establish_cache_path( 'wpsc-post-change-home-test' );
@@ -81,8 +89,13 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 				self::rmdir_recursive( $dir );
 			}
 		}
+		foreach ( $this->backups as $path => $content ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- restoring a file the test overwrote.
+			file_put_contents( $path, $content );
+		}
 		$this->created_files = array();
 		$this->created_dirs  = array();
+		$this->backups       = array();
 
 		$this->set_permalink_structure( '' );
 		parent::tear_down();
@@ -113,6 +126,12 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	 * @param string $content Contents.
 	 */
 	private function write_file( $file, $content ) {
+		foreach ( array( $file, $file . '.needs-rebuild' ) as $path ) {
+			if ( is_file( $path ) && ! isset( $this->backups[ $path ] ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- backing up a file the test will overwrite.
+				$this->backups[ $path ] = file_get_contents( $path );
+			}
+		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
 		file_put_contents( $file, $content );
 		$this->created_files[] = $file;
@@ -177,14 +196,14 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	 * Stand in for WPML's public filters, with English as the default language
 	 * and Spanish in the /es/ directory.
 	 *
-	 * @param int[] $spanish      Post IDs whose language is Spanish.
-	 * @param int[] $translations Spanish translation for each English post ID.
+	 * @param array<int,string> $languages              Language code for each post ID; others are English.
+	 * @param bool              $default_in_a_directory Whether English lives in /en/ rather than at the root.
 	 */
-	private function fake_wpml( array $spanish, array $translations = array() ) {
+	private function fake_wpml( array $languages, $default_in_a_directory = false ) {
 		add_filter(
 			'wpml_element_language_code',
-			static function ( $lang, $args ) use ( $spanish ) {
-				return in_array( (int) $args['element_id'], $spanish, true ) ? 'es' : 'en';
+			static function ( $lang, $args ) use ( $languages ) {
+				return isset( $languages[ $args['element_id'] ] ) ? $languages[ $args['element_id'] ] : 'en';
 			},
 			10,
 			2
@@ -197,16 +216,15 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		);
 		add_filter(
 			'wpml_permalink',
-			static function ( $url ) {
+			static function ( $url, $lang ) use ( $default_in_a_directory ) {
+				if ( 'en' === $lang && ! $default_in_a_directory ) {
+					return $url;
+				}
 				$home = home_url( '/' );
-				return $home . 'es/' . substr( $url, strlen( $home ) );
-			}
-		);
-		add_filter(
-			'wpml_object_id',
-			static function ( $id ) use ( $translations ) {
-				return isset( $translations[ $id ] ) ? $translations[ $id ] : null;
-			}
+				return $home . $lang . '/' . substr( $url, strlen( $home ) );
+			},
+			10,
+			2
 		);
 	}
 
@@ -221,6 +239,56 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		wp_cache_post_change( $post_id );
 
 		$this->assertFileDoesNotExist( $home );
+	}
+
+	/**
+	 * WPML filters home_url() to the current language, so during a save in a
+	 * Spanish context it returns /es/. The site root is still cleared.
+	 */
+	public function test_site_home_is_cleared_when_home_url_is_in_another_language() {
+		$post_id = $this->make_post();
+		$home    = $this->cache_page( '/' );
+
+		add_filter(
+			'home_url',
+			static function ( $url, $path ) {
+				return '/' === $path ? $url . 'es/' : $url;
+			},
+			10,
+			2
+		);
+		wp_cache_post_change( $post_id );
+
+		$this->assertFileDoesNotExist( $home );
+	}
+
+	/**
+	 * Listeners on gc_cache, such as the domain-mapping plugin, clear the same
+	 * pages on other hosts. They hear about an extra home's paginated pages too.
+	 */
+	public function test_extra_home_pagination_is_reported_to_gc_cache() {
+		$post_id = $this->make_post();
+		$pruned  = array();
+		add_action(
+			'gc_cache',
+			static function ( $action, $dir ) use ( &$pruned ) {
+				$pruned[] = $action . ' ' . $dir;
+			},
+			10,
+			2
+		);
+		add_filter(
+			'wpsc_post_change_home_urls',
+			static function ( $urls ) {
+				$urls[] = home_url( '/es/' );
+				return $urls;
+			}
+		);
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertContains( 'prune /es/', $pruned );
+		$this->assertContains( 'prune /es/page/', $pruned );
 	}
 
 	/**
@@ -301,7 +369,7 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	 */
 	public function test_wpml_spanish_post_clears_the_spanish_home() {
 		$post_id = $this->make_post();
-		$this->fake_wpml( array( $post_id ) );
+		$this->fake_wpml( array( $post_id => 'es' ) );
 		$es_home = $this->cache_page( '/es/' );
 
 		wp_cache_post_change( $post_id );
@@ -310,19 +378,16 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With a static front page, WPML lists Spanish posts on the Spanish
-	 * translation of the posts page, under its own slug.
+	 * WPML can put the default language in a directory too, /en/. Saving an
+	 * English post then clears /en/.
 	 */
-	public function test_wpml_spanish_post_clears_the_translated_posts_page() {
-		$news     = $this->use_static_front_page();
-		$noticias = $this->make_page( 'noticias' );
-
+	public function test_wpml_default_language_post_clears_its_directory_home() {
 		$post_id = $this->make_post();
-		$this->fake_wpml( array( $post_id ), array( $news => $noticias ) );
-		$es_posts_page = $this->cache_page( '/es/noticias/' );
+		$this->fake_wpml( array(), true );
+		$en_home = $this->cache_page( '/en/' );
 
 		wp_cache_post_change( $post_id );
 
-		$this->assertFileDoesNotExist( $es_posts_page );
+		$this->assertFileDoesNotExist( $en_home );
 	}
 }

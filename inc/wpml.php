@@ -3,9 +3,9 @@
  * WPML support: clear a language's home page when a post in that language
  * changes.
  *
- * With languages in directories, a Spanish post is listed on /es/ (and on the
- * Spanish posts page when the front page is static), not on the site root that
- * wp_cache_post_change() clears by default. See #1122.
+ * With languages in directories, a Spanish post is listed on /es/, not on the
+ * site root that wp_cache_post_change() clears by default. See #1122. The
+ * translated posts page of a static front page is not covered.
  *
  * Uses only WPML's public filters, so it does nothing when WPML is not active:
  * wpml_element_language_code then returns null. For the other WPML URL formats,
@@ -15,7 +15,12 @@
  */
 
 /**
- * Add the home page, and the posts page, of the post's language.
+ * Add the home page of the post's language.
+ *
+ * These are the WPML calls the WPML team tested in the #1122 report. Their
+ * version skipped posts in the default language, which misses /en/ when WPML
+ * puts the default language in a directory too; when it doesn't,
+ * wpml_permalink returns the root, which is already on the list.
  *
  * @since $$next-version$$
  *
@@ -32,20 +37,9 @@ function wpsc_wpml_post_change_home_urls( $urls, $post_id ) {
 			'element_type' => get_post_type( $post_id ),
 		)
 	);
-	if ( ! $lang || apply_filters( 'wpml_default_language', null ) === $lang ) {
-		return $urls;
+	if ( $lang ) {
+		$urls[] = apply_filters( 'wpml_permalink', home_url( '/' ), $lang );
 	}
-
-	$urls[] = apply_filters( 'wpml_permalink', home_url( '/' ), $lang );
-
-	$posts_page = (int) get_option( 'page_for_posts' );
-	if ( 'page' === get_option( 'show_on_front' ) && $posts_page ) {
-		$translated = (int) apply_filters( 'wpml_object_id', $posts_page, 'page', false, $lang );
-		if ( $translated ) {
-			$urls[] = apply_filters( 'wpml_permalink', get_permalink( $translated ), $lang );
-		}
-	}
-
 	return $urls;
 }
 add_filter( 'wpsc_post_change_home_urls', 'wpsc_wpml_post_change_home_urls', 10, 2 );

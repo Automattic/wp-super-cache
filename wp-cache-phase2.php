@@ -3651,7 +3651,9 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
  * @return array Absolute URLs.
  */
 function wpsc_post_change_home_urls( $post_id ) {
-	$urls = array( home_url( '/' ) );
+	// The option, not home_url(): multilingual plugins filter home_url() to the
+	// current language, which would drop the site root from the list.
+	$urls = array( trailingslashit( get_option( 'home' ) ) );
 
 	$page_for_posts = (int) get_option( 'page_for_posts' );
 	if ( 'page' === get_option( 'show_on_front' ) && $page_for_posts ) {
@@ -3802,6 +3804,7 @@ function wp_cache_post_change( $post_id ) {
 				// The site root's page/ was already pruned by wp_cache_post_id_gc().
 				prune_super_cache( $home_dir . 'page/', true );
 				do_action( 'gc_cache', 'prune', $permalink );
+				do_action( 'gc_cache', 'prune', $permalink . 'page/' );
 			}
 		}
 	} else {
