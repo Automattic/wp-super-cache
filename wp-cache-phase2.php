@@ -3693,10 +3693,7 @@ function wpsc_home_relative_path( $url ) {
 
 	$home = wp_parse_url( get_option( 'home' ) );
 	$url  = wp_parse_url( $url );
-	if ( ! is_array( $home ) || ! is_array( $url ) || isset( $url['query'] ) || ! isset( $url['host'] ) || ! isset( $home['host'] ) ) {
-		return false;
-	}
-	if ( strtolower( $url['host'] ) !== strtolower( $home['host'] ) ) {
+	if ( ! isset( $url['host'] ) || isset( $url['query'] ) || strtolower( $url['host'] ) !== strtolower( $home['host'] ) ) {
 		return false;
 	}
 

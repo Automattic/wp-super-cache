@@ -8,9 +8,8 @@
  * wp_cache_post_change() clears by default. See #1122.
  *
  * Uses only WPML's public filters, so it does nothing when WPML is not active:
- * wpml_element_language_code then returns null. Languages passed as a
- * parameter need nothing (query-string pages have no supercache file), and
- * languages on their own domain are skipped by wpsc_post_change_home_urls.
+ * wpml_element_language_code then returns null. For the other WPML URL formats,
+ * see PostChangeHomeUrlsTest.
  *
  * @package automattic/wp-super-cache
  */

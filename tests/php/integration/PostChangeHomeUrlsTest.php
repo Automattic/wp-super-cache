@@ -10,9 +10,9 @@
  * only the site root was cleared and /es/ kept serving the old title until the
  * cache expired. See #1122.
  *
- * Languages passed as a parameter (/?lang=es) need no filter: a URL with a query
- * string never gets a supercache file, only a legacy wp-cache file, and those
- * are cleared for every non-post page on a post change.
+ * Languages passed as a parameter (/?lang=es) need no filter, see
+ * test_language_home_in_parameter_mode_is_cleared(). Languages on their own
+ * domain are not covered: wpsc_home_relative_path() skips other hosts.
  *
  * Integration tier: needs posts, options, permalinks and a real filesystem.
  *
@@ -20,91 +20,51 @@
  */
 class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 
-	/** @var string Cache directory this class works in, established once. */
-	private static $cache_path;
-
-	/** @var bool Whether set_up_before_class() created self::$cache_path itself. */
-	private static $created_cache_path = false;
+	use Wpsc_Cache_Fixture;
 
 	/**
-	 * Globals this class overwrites, snapshotted per test and put back afterwards.
-	 *
-	 * @var array<string,mixed>
-	 */
-	private $saved_globals = array();
-
-	/**
-	 * Fixture files created by cache_page(), removed in tear_down().
+	 * Fixture files written in directories that already existed, removed in
+	 * tear_down() along with any .needs-rebuild copy.
 	 *
 	 * @var string[]
 	 */
 	private $created_files = array();
 
 	/**
-	 * Fixture directories created by cache_page(), removed in tear_down() if empty.
+	 * Topmost directories created by make_dir(), removed recursively in tear_down().
 	 *
 	 * @var string[]
 	 */
 	private $created_dirs = array();
 
-	/**
-	 * Work inside whatever cache directory wpsc_is_in_cache_directory() has
-	 * already memoised. See DeleteUrlCacheCaseTest::set_up_before_class().
-	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-
-		$statics  = ( new ReflectionFunction( 'wpsc_is_in_cache_directory' ) )->getStaticVariables();
-		$memoised = isset( $statics['rp_cache_path'] ) ? $statics['rp_cache_path'] : '';
-
-		self::$cache_path = ( is_string( $memoised ) && '' !== $memoised )
-			? trailingslashit( $memoised )
-			: sys_get_temp_dir() . '/wpsc-post-change-home-test/';
-
-		if ( ! is_dir( self::$cache_path ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- temp dir for a test fixture.
-			mkdir( self::$cache_path, 0777, true );
-			self::$created_cache_path = true;
-		}
+		self::establish_cache_path( 'wpsc-post-change-home-test' );
 	}
 
 	public static function tear_down_after_class() {
-		if ( self::$created_cache_path && is_dir( self::$cache_path ) ) {
-			self::rmdir_recursive( self::$cache_path );
-		}
-
+		self::remove_cache_path();
 		parent::tear_down_after_class();
 	}
 
 	public function set_up() {
 		parent::set_up();
 
-		$overrides = array(
-			'cache_path'              => self::$cache_path,
-			'file_prefix'             => 'wp-cache-',
-			'blog_cache_dir'          => self::$cache_path . 'blogs-post-change-home-test/',
-			'cache_rebuild_files'     => 1,
-			'wp_cache_mutex_disabled' => 1,
+		$this->override_globals(
+			array(
+				'cache_path'              => self::$cache_path,
+				'file_prefix'             => 'wp-cache-',
+				'blog_cache_dir'          => self::$cache_path . 'blogs-post-change-home-test/',
+				'cache_rebuild_files'     => 1,
+				'wp_cache_mutex_disabled' => 1,
+			)
 		);
-
-		$this->saved_globals = array();
-		foreach ( $overrides as $key => $value ) {
-			$this->saved_globals[ $key ] = array_key_exists( $key, $GLOBALS ) ? $GLOBALS[ $key ] : null;
-			$GLOBALS[ $key ]             = $value;
-		}
 
 		$this->set_permalink_structure( '/%postname%/' );
 	}
 
 	public function tear_down() {
-		foreach ( $this->saved_globals as $key => $value ) {
-			if ( null === $value ) {
-				unset( $GLOBALS[ $key ] );
-			} else {
-				$GLOBALS[ $key ] = $value;
-			}
-		}
-		$this->saved_globals = array();
+		$this->restore_globals();
 
 		// Only what this test made: the root fixture lives in the site's real
 		// supercache directory when running under wp-env.
@@ -116,10 +76,9 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 				}
 			}
 		}
-		foreach ( array_reverse( $this->created_dirs ) as $dir ) {
+		foreach ( $this->created_dirs as $dir ) {
 			if ( is_dir( $dir ) ) {
-				// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- only removed if empty.
-				@rmdir( $dir );
+				self::rmdir_recursive( $dir );
 			}
 		}
 		$this->created_files = array();
@@ -130,21 +89,33 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Remove a directory and everything under it.
+	 * Create a directory, remembering the topmost one that did not exist.
 	 *
-	 * @param string $dir Directory to remove.
+	 * @param string $dir Directory to create.
 	 */
-	private static function rmdir_recursive( $dir ) {
-		// phpcs:disable WordPress.WP.AlternativeFunctions -- test fixture cleanup.
-		foreach ( (array) glob( trailingslashit( $dir ) . '*' ) as $entry ) {
-			if ( is_dir( $entry ) ) {
-				self::rmdir_recursive( $entry );
-			} else {
-				unlink( $entry );
-			}
+	private function make_dir( $dir ) {
+		$top = untrailingslashit( $dir );
+		if ( is_dir( $top ) ) {
+			return;
 		}
-		rmdir( $dir );
-		// phpcs:enable WordPress.WP.AlternativeFunctions
+		while ( ! is_dir( dirname( $top ) ) ) {
+			$top = dirname( $top );
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
+		mkdir( $dir, 0777, true );
+		$this->created_dirs[] = $top;
+	}
+
+	/**
+	 * Write a file, remembering it for tear_down().
+	 *
+	 * @param string $file    Path.
+	 * @param string $content Contents.
+	 */
+	private function write_file( $file, $content ) {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
+		file_put_contents( $file, $content );
+		$this->created_files[] = $file;
 	}
 
 	/**
@@ -156,34 +127,9 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	 */
 	private function cache_page( $path ) {
 		$dir = trailingslashit( get_supercache_dir() . ltrim( $path, '/' ) );
-
-		$missing = array();
-		$d       = untrailingslashit( $dir );
-		while ( ! is_dir( $d ) ) {
-			$missing[] = $d;
-			$d         = dirname( $d );
-		}
-		if ( $missing ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
-			mkdir( $dir, 0777, true );
-			$this->created_dirs = array_merge( $this->created_dirs, array_reverse( $missing ) );
-		}
-
-		$file = $dir . 'index.html';
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
-		file_put_contents( $file, '<html>cached</html>' );
-		$this->created_files[] = $file;
-
-		return $file;
-	}
-
-	/**
-	 * Assert a cached file was cleared, whether rebuilt or deleted.
-	 *
-	 * @param string $file Path returned by cache_page().
-	 */
-	private function assertCacheCleared( $file ) {
-		$this->assertFileDoesNotExist( $file, "Cached file was left in place: {$file}" );
+		$this->make_dir( $dir );
+		$this->write_file( $dir . 'index.html', '<html>cached</html>' );
+		return $dir . 'index.html';
 	}
 
 	/**
@@ -196,6 +142,35 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		return $post_id;
+	}
+
+	/**
+	 * A published page with the given slug.
+	 *
+	 * @param string $slug Page slug.
+	 * @return int Page ID.
+	 */
+	private function make_page( $slug ) {
+		return self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_name'   => $slug,
+				'post_status' => 'publish',
+			)
+		);
+	}
+
+	/**
+	 * Show a static front page, with the latest posts on a page of their own.
+	 *
+	 * @return int ID of the posts page.
+	 */
+	private function use_static_front_page() {
+		$posts_page = $this->make_page( 'news' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->make_page( 'front' ) );
+		update_option( 'page_for_posts', $posts_page );
+		return $posts_page;
 	}
 
 	/**
@@ -222,23 +197,16 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		);
 		add_filter(
 			'wpml_permalink',
-			static function ( $url, $lang ) {
-				if ( 'es' !== $lang ) {
-					return $url;
-				}
+			static function ( $url ) {
 				$home = home_url( '/' );
-				return str_starts_with( $url, $home . 'es/' ) ? $url : $home . 'es/' . substr( $url, strlen( $home ) );
-			},
-			10,
-			2
+				return $home . 'es/' . substr( $url, strlen( $home ) );
+			}
 		);
 		add_filter(
 			'wpml_object_id',
-			static function ( $id, $type, $return_original, $lang ) use ( $translations ) {
-				return ( 'es' === $lang && isset( $translations[ $id ] ) ) ? $translations[ $id ] : null;
-			},
-			10,
-			4
+			static function ( $id ) use ( $translations ) {
+				return isset( $translations[ $id ] ) ? $translations[ $id ] : null;
+			}
 		);
 	}
 
@@ -252,7 +220,7 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 
 		wp_cache_post_change( $post_id );
 
-		$this->assertCacheCleared( $home );
+		$this->assertFileDoesNotExist( $home );
 	}
 
 	/**
@@ -274,8 +242,8 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		wp_cache_post_change( $post_id );
 		remove_filter( 'wpsc_post_change_home_urls', $filter );
 
-		$this->assertCacheCleared( $es_home );
-		$this->assertCacheCleared( $es_page );
+		$this->assertFileDoesNotExist( $es_home );
+		$this->assertFileDoesNotExist( $es_page );
 		$this->assertFileExists( $other, 'A page that merely sits under the language home was cleared.' );
 	}
 
@@ -284,30 +252,14 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	 * so that is cleared as well.
 	 */
 	public function test_posts_page_is_cleared_when_front_page_is_static() {
-		$front = self::factory()->post->create(
-			array(
-				'post_type'   => 'page',
-				'post_name'   => 'front',
-				'post_status' => 'publish',
-			)
-		);
-		$blog  = self::factory()->post->create(
-			array(
-				'post_type'   => 'page',
-				'post_name'   => 'news',
-				'post_status' => 'publish',
-			)
-		);
-		update_option( 'show_on_front', 'page' );
-		update_option( 'page_on_front', $front );
-		update_option( 'page_for_posts', $blog );
+		$this->use_static_front_page();
 
 		$post_id    = $this->make_post();
 		$posts_page = $this->cache_page( '/news/' );
 
 		wp_cache_post_change( $post_id );
 
-		$this->assertCacheCleared( $posts_page );
+		$this->assertFileDoesNotExist( $posts_page );
 	}
 
 	/**
@@ -319,29 +271,23 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		$post_id = $this->make_post();
 
 		$blog_dir = $GLOBALS['blog_cache_dir'];
-		foreach ( array( $blog_dir, $blog_dir . 'meta/' ) as $dir ) {
-			if ( ! is_dir( $dir ) ) {
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
-				mkdir( $dir, 0777, true );
-				$this->created_dirs[] = $dir;
-			}
-		}
+		$this->make_dir( $blog_dir . 'meta/' );
 
-		$name  = 'wp-cache-' . md5( 'localhost/?lang=es' ) . '.php';
-		$page  = $blog_dir . $name;
-		$meta  = $blog_dir . 'meta/' . $name;
-		$entry = array(
-			'uri'     => 'localhost/?lang=es',
-			'blog_id' => $GLOBALS['blog_id'],
-			'post'    => 0,
-			'key'     => 'localhost/?lang=es',
+		$name = 'wp-cache-' . md5( 'localhost/?lang=es' ) . '.php';
+		$page = $blog_dir . $name;
+		$meta = $blog_dir . 'meta/' . $name;
+		$this->write_file( $page, '<?php die(); ?><html>cached</html>' );
+		$this->write_file(
+			$meta,
+			'<?php die(); ?>' . wp_json_encode(
+				array(
+					'uri'     => 'localhost/?lang=es',
+					'blog_id' => $GLOBALS['blog_id'],
+					'post'    => 0,
+					'key'     => 'localhost/?lang=es',
+				)
+			)
 		);
-		// phpcs:disable WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
-		file_put_contents( $page, '<?php die(); ?><html>cached</html>' );
-		file_put_contents( $meta, '<?php die(); ?>' . wp_json_encode( $entry ) );
-		// phpcs:enable WordPress.WP.AlternativeFunctions.file_put_contents
-		$this->created_files[] = $page;
-		$this->created_files[] = $meta;
 
 		wp_cache_post_change( $post_id );
 
@@ -360,7 +306,7 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 
 		wp_cache_post_change( $post_id );
 
-		$this->assertCacheCleared( $es_home );
+		$this->assertFileDoesNotExist( $es_home );
 	}
 
 	/**
@@ -368,28 +314,15 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	 * translation of the posts page, under its own slug.
 	 */
 	public function test_wpml_spanish_post_clears_the_translated_posts_page() {
-		$page     = function ( $slug ) {
-			return self::factory()->post->create(
-				array(
-					'post_type'   => 'page',
-					'post_name'   => $slug,
-					'post_status' => 'publish',
-				)
-			);
-		};
-		$front    = $page( 'front' );
-		$news     = $page( 'news' );
-		$noticias = $page( 'noticias' );
-		update_option( 'show_on_front', 'page' );
-		update_option( 'page_on_front', $front );
-		update_option( 'page_for_posts', $news );
+		$news     = $this->use_static_front_page();
+		$noticias = $this->make_page( 'noticias' );
 
 		$post_id = $this->make_post();
-		$this->fake_wpml( array( $post_id, $noticias ), array( $news => $noticias ) );
+		$this->fake_wpml( array( $post_id ), array( $news => $noticias ) );
 		$es_posts_page = $this->cache_page( '/es/noticias/' );
 
 		wp_cache_post_change( $post_id );
 
-		$this->assertCacheCleared( $es_posts_page );
+		$this->assertFileDoesNotExist( $es_posts_page );
 	}
 }
