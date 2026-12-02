@@ -60,6 +60,9 @@ const alreadyReleased = remoteTagExists() && githubReleaseExists();
 if ( alreadyReleased ) {
 	console.log( chalk.yellow( `Release ${ pluginVersion } is already tagged and published on GitHub — rebuilding for the deploy step.` ) );
 } else {
+	// Build before anything is pushed, so a broken build can't leave a tag without a
+	// release. It's built again below, with the changelog.
+	buildPluginZip();
 	updateChangelog();
 	commitChangelog();
 	tagRelease();
