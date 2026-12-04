@@ -10,8 +10,8 @@
  *
  * Uses only WPML's public filters, so it does nothing unless something answers
  * wpml_element_language_code. Besides WPML, plugins that implement WPML's
- * filters, such as Polylang, will trigger it too; that is untested. For the other WPML URL formats,
- * see PostChangeHomeUrlsTest.
+ * filters, such as Polylang, will trigger it too; that is untested. For the
+ * other WPML URL formats, see PostChangeHomeUrlsTest.
  *
  * @package automattic/wp-super-cache
  */
@@ -20,11 +20,9 @@
  * Add the home page of the post's language, and its posts page when the front
  * page is static.
  *
- * These are the WPML calls the WPML team tested in the #1122 report, except
- * that the home URL comes from the option rather than home_url(). Their version
- * skipped posts in the default language, which misses /en/ when WPML puts the
- * default language in a directory too; when it doesn't, wpml_permalink returns
- * the root, which is already on the list.
+ * Posts in the default language are included too, so /en/ is cleared when
+ * WPML puts the default language in a directory. When it doesn't,
+ * wpml_permalink returns the root, which is already on the list.
  *
  * @since $$next-version$$
  *
@@ -41,18 +39,18 @@ function wpsc_wpml_post_change_home_urls( $urls, $post_id ) {
 			'element_type' => get_post_type( $post_id ),
 		)
 	);
-	if ( $lang ) {
-		// The option, not home_url(), which WPML has already filtered to the
-		// current language.
-		$urls[] = apply_filters( 'wpml_permalink', trailingslashit( get_option( 'home' ) ), $lang );
+	if ( ! $lang ) {
+		return $urls;
+	}
 
-		// Suggested and tested by the WPML team on #1123.
-		$page_for_posts = (int) get_option( 'page_for_posts' );
-		if ( $page_for_posts && 'page' === get_option( 'show_on_front' ) ) {
-			$translated = apply_filters( 'wpml_object_id', $page_for_posts, 'page', false, $lang );
-			if ( $translated ) {
-				$urls[] = apply_filters( 'wpml_permalink', get_permalink( $translated ), $lang, true );
-			}
+	// The option, not home_url(): see wpsc_post_change_home_urls().
+	$urls[] = apply_filters( 'wpml_permalink', trailingslashit( get_option( 'home' ) ), $lang );
+
+	$page_for_posts = (int) get_option( 'page_for_posts' );
+	if ( $page_for_posts && 'page' === get_option( 'show_on_front' ) ) {
+		$translated = apply_filters( 'wpml_object_id', $page_for_posts, 'page', false, $lang );
+		if ( $translated ) {
+			$urls[] = apply_filters( 'wpml_permalink', get_permalink( $translated ), $lang, true );
 		}
 	}
 	return $urls;

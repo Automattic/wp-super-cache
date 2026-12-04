@@ -209,12 +209,6 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 			2
 		);
 		add_filter(
-			'wpml_default_language',
-			static function () {
-				return 'en';
-			}
-		);
-		add_filter(
 			'wpml_permalink',
 			static function ( $url, $lang ) use ( $default_in_a_directory ) {
 				if ( 'en' === $lang && ! $default_in_a_directory ) {
@@ -302,13 +296,14 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		$es_page = $this->cache_page( '/es/page/2/' );
 		$other   = $this->cache_page( '/es/about/' );
 
-		$filter = static function ( $urls ) {
-			$urls[] = home_url( '/es/' );
-			return $urls;
-		};
-		add_filter( 'wpsc_post_change_home_urls', $filter );
+		add_filter(
+			'wpsc_post_change_home_urls',
+			static function ( $urls ) {
+				$urls[] = home_url( '/es/' );
+				return $urls;
+			}
+		);
 		wp_cache_post_change( $post_id );
-		remove_filter( 'wpsc_post_change_home_urls', $filter );
 
 		$this->assertFileDoesNotExist( $es_home );
 		$this->assertFileDoesNotExist( $es_page );
