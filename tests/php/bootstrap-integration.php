@@ -64,3 +64,5 @@ tests_add_filter( 'muplugins_loaded', '_wpsc_manually_load_procedural_files' );
 
 // Start up the WP testing environment.
 require $_tests_dir . '/includes/bootstrap.php';
+
+require_once __DIR__ . '/integration/CacheFixtureTrait.php';
