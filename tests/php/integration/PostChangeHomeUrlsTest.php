@@ -378,6 +378,30 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With a static front page, the Spanish posts page lists Spanish posts, so
+	 * saving one clears it. Reported by the WPML team on #1123.
+	 */
+	public function test_wpml_spanish_post_clears_the_spanish_posts_page() {
+		$posts_page    = $this->use_static_front_page();
+		$es_posts_page = $this->make_page( 'noticias' );
+		$post_id       = $this->make_post();
+		$this->fake_wpml( array( $post_id => 'es' ) );
+		add_filter(
+			'wpml_object_id',
+			static function ( $id, $type, $return_original, $lang ) use ( $posts_page, $es_posts_page ) {
+				return ( $posts_page === (int) $id && 'es' === $lang ) ? $es_posts_page : $id;
+			},
+			10,
+			4
+		);
+		$cached = $this->cache_page( '/es/noticias/' );
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertFileDoesNotExist( $cached );
+	}
+
+	/**
 	 * WPML can put the default language in a directory too, /en/. Saving an
 	 * English post then clears /en/.
 	 */
