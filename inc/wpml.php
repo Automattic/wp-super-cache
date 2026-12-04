@@ -26,11 +26,12 @@
  *
  * @since $$next-version$$
  *
- * @param array $urls    Absolute URLs to clear.
- * @param int   $post_id The post that changed.
+ * @param array $urls           Absolute URLs to clear.
+ * @param int   $post_id        The post that changed.
+ * @param int   $page_for_posts The posts page of a static front page, or 0.
  * @return array
  */
-function wpsc_wpml_post_change_home_urls( $urls, $post_id ) {
+function wpsc_wpml_post_change_home_urls( $urls, $post_id, $page_for_posts ) {
 	$lang = apply_filters(
 		'wpml_element_language_code',
 		null,
@@ -46,8 +47,7 @@ function wpsc_wpml_post_change_home_urls( $urls, $post_id ) {
 	// The option, not home_url(): see wpsc_post_change_home_urls().
 	$urls[] = apply_filters( 'wpml_permalink', trailingslashit( get_option( 'home' ) ), $lang );
 
-	$page_for_posts = (int) get_option( 'page_for_posts' );
-	if ( $page_for_posts && 'page' === get_option( 'show_on_front' ) ) {
+	if ( $page_for_posts ) {
 		$translated = apply_filters( 'wpml_object_id', $page_for_posts, 'page', false, $lang );
 		if ( $translated ) {
 			$urls[] = apply_filters( 'wpml_permalink', get_permalink( $translated ), $lang, true );
@@ -55,4 +55,4 @@ function wpsc_wpml_post_change_home_urls( $urls, $post_id ) {
 	}
 	return $urls;
 }
-add_filter( 'wpsc_post_change_home_urls', 'wpsc_wpml_post_change_home_urls', 10, 2 );
+add_filter( 'wpsc_post_change_home_urls', 'wpsc_wpml_post_change_home_urls', 10, 3 );

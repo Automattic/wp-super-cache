@@ -311,6 +311,35 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Filter callbacks are given the posts page, so a multilingual plugin can
+	 * translate it without repeating the static front page checks. It is 0
+	 * when the front page lists the posts itself.
+	 */
+	public function test_filter_is_given_the_posts_page_only_when_front_page_is_static() {
+		$given = array();
+		add_filter(
+			'wpsc_post_change_home_urls',
+			static function ( $urls, $post_id, $page_for_posts = null ) use ( &$given ) {
+				$given[] = $page_for_posts;
+				return $urls;
+			},
+			10,
+			3
+		);
+
+		$post_id = $this->make_post();
+		$given   = array();
+		wp_cache_post_change( $post_id );
+		$this->assertSame( array( 0 ), $given, 'A front page listing the latest posts has no posts page.' );
+
+		$posts_page = $this->use_static_front_page();
+		$post_id    = $this->make_post();
+		$given      = array();
+		wp_cache_post_change( $post_id );
+		$this->assertSame( array( $posts_page ), $given );
+	}
+
+	/**
 	 * With a static front page the latest posts are listed on the posts page,
 	 * so that is cleared as well.
 	 */

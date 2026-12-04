@@ -3655,8 +3655,8 @@ function wpsc_post_change_home_urls( $post_id ) {
 	// current language, which would drop the site root from the list.
 	$urls = array( trailingslashit( get_option( 'home' ) ) );
 
-	$page_for_posts = (int) get_option( 'page_for_posts' );
-	if ( 'page' === get_option( 'show_on_front' ) && $page_for_posts ) {
+	$page_for_posts = 'page' === get_option( 'show_on_front' ) ? (int) get_option( 'page_for_posts' ) : 0;
+	if ( $page_for_posts ) {
 		$urls[] = get_permalink( $page_for_posts );
 	}
 
@@ -3669,10 +3669,13 @@ function wpsc_post_change_home_urls( $post_id ) {
 	 *
 	 * @since $$next-version$$
 	 *
-	 * @param array $urls    Absolute URLs.
-	 * @param int   $post_id The post that changed.
+	 * @param array $urls           Absolute URLs.
+	 * @param int   $post_id        The post that changed.
+	 * @param int   $page_for_posts ID of the page listing the latest posts when
+	 *                              the front page is static, or 0 when the front
+	 *                              page lists them itself.
 	 */
-	return (array) apply_filters( 'wpsc_post_change_home_urls', $urls, $post_id );
+	return (array) apply_filters( 'wpsc_post_change_home_urls', $urls, $post_id, $page_for_posts );
 }
 
 /**
