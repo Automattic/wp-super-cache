@@ -29,46 +29,29 @@ class SupercacheDirCaseTest extends WP_UnitTestCase {
 	 */
 	const NON_ASCII_TITLE = 'Ұlytau oblysy ortasha ajlyқ zhalaқy kөlemi';
 
-	/**
-	 * Globals this class overwrites, snapshotted in set_up() and put back in
-	 * tear_down() so the values here do not leak into later test classes.
-	 *
-	 * @var array<string,mixed>
-	 */
-	private $saved_globals = array();
+	use Wpsc_Cache_Fixture;
 
 	public function set_up() {
 		parent::set_up();
 
-		$overrides = array(
-			'cache_path'           => '/tmp/wpsc-supercache-dir-test/',
-			'WPSC_HTTP_HOST'       => 'example.org',
-			'wp_cache_home_path'   => '/',
-			'wp_cache_request_uri' => '/',
-			'cached_direct_pages'  => array(),
-			// Snapshotted because the overlong-path guard switches these off.
-			'cache_enabled'        => true,
-			'super_cache_enabled'  => true,
+		$this->override_globals(
+			array(
+				'cache_path'           => '/tmp/wpsc-supercache-dir-test/',
+				'WPSC_HTTP_HOST'       => 'example.org',
+				'wp_cache_home_path'   => '/',
+				'wp_cache_request_uri' => '/',
+				'cached_direct_pages'  => array(),
+				// Snapshotted because the overlong-path guard switches these off.
+				'cache_enabled'        => true,
+				'super_cache_enabled'  => true,
+			)
 		);
-
-		$this->saved_globals = array();
-		foreach ( $overrides as $key => $value ) {
-			$this->saved_globals[ $key ] = array_key_exists( $key, $GLOBALS ) ? $GLOBALS[ $key ] : null;
-			$GLOBALS[ $key ]             = $value;
-		}
 
 		$this->set_permalink_structure( '/%postname%/' );
 	}
 
 	public function tear_down() {
-		foreach ( $this->saved_globals as $key => $value ) {
-			if ( null === $value ) {
-				unset( $GLOBALS[ $key ] );
-			} else {
-				$GLOBALS[ $key ] = $value;
-			}
-		}
-		$this->saved_globals = array();
+		$this->restore_globals();
 
 		$this->set_permalink_structure( '' );
 		parent::tear_down();

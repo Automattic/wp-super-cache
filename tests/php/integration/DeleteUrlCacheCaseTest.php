@@ -28,18 +28,7 @@ class DeleteUrlCacheCaseTest extends WP_UnitTestCase {
 	 */
 	const NON_ASCII_NAME = 'Ұlytau oblysy';
 
-	/** @var string Cache directory this class works in, established once. */
-	private static $cache_path;
-
-	/** @var bool Whether setUpBeforeClass() created self::$cache_path itself. */
-	private static $created_cache_path = false;
-
-	/**
-	 * Globals this class overwrites, snapshotted per test and put back afterwards.
-	 *
-	 * @var array<string,mixed>
-	 */
-	private $saved_globals = array();
+	use Wpsc_Cache_Fixture;
 
 	/**
 	 * Fixture directories created by cache_page(), removed in tear_down().
@@ -48,57 +37,28 @@ class DeleteUrlCacheCaseTest extends WP_UnitTestCase {
 	 */
 	private $created_dirs = array();
 
-	/**
-	 * Establish a cache directory that the deletion functions will accept.
-	 *
-	 * The function wpsc_is_in_cache_directory() resolves $cache_path once and keeps it in a
-	 * static with no way to reset it, so whichever test class calls it first
-	 * decides what counts as "inside the cache directory" for the rest of the
-	 * process. Rather than guard against that and fail, work inside whatever path
-	 * has already been established, and only pick our own when the static is
-	 * still empty.
-	 */
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
-
-		$statics  = ( new ReflectionFunction( 'wpsc_is_in_cache_directory' ) )->getStaticVariables();
-		$memoised = isset( $statics['rp_cache_path'] ) ? $statics['rp_cache_path'] : '';
-
-		self::$cache_path = ( is_string( $memoised ) && '' !== $memoised )
-			? trailingslashit( $memoised )
-			: sys_get_temp_dir() . '/wpsc-delete-url-cache-test/';
-
-		if ( ! is_dir( self::$cache_path ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- temp dir for a test fixture.
-			mkdir( self::$cache_path, 0777, true );
-			self::$created_cache_path = true;
-		}
+		self::establish_cache_path( 'wpsc-delete-url-cache-test' );
 	}
 
 	public static function tear_down_after_class() {
-		if ( self::$created_cache_path && is_dir( self::$cache_path ) ) {
-			self::rmdir_recursive( self::$cache_path );
-		}
-
+		self::remove_cache_path();
 		parent::tear_down_after_class();
 	}
 
 	public function set_up() {
 		parent::set_up();
 
-		$overrides = array(
-			'cache_path'          => self::$cache_path,
-			'file_prefix'         => 'wp-cache-',
-			// Rebuild rather than delete, so the assertion does not depend on the
-			// fixture file being more than ten seconds old.
-			'cache_rebuild_files' => 1,
+		$this->override_globals(
+			array(
+				'cache_path'          => self::$cache_path,
+				'file_prefix'         => 'wp-cache-',
+				// Rebuild rather than delete, so the assertion does not depend on the
+				// fixture file being more than ten seconds old.
+				'cache_rebuild_files' => 1,
+			)
 		);
-
-		$this->saved_globals = array();
-		foreach ( $overrides as $key => $value ) {
-			$this->saved_globals[ $key ] = array_key_exists( $key, $GLOBALS ) ? $GLOBALS[ $key ] : null;
-			$GLOBALS[ $key ]             = $value;
-		}
 
 		$this->set_permalink_structure( '/%postname%/' );
 
@@ -109,14 +69,7 @@ class DeleteUrlCacheCaseTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		foreach ( $this->saved_globals as $key => $value ) {
-			if ( null === $value ) {
-				unset( $GLOBALS[ $key ] );
-			} else {
-				$GLOBALS[ $key ] = $value;
-			}
-		}
-		$this->saved_globals = array();
+		$this->restore_globals();
 
 		// Only what this class made. set_up_before_class() may have adopted a
 		// cache_path it did not create, and in a wp-env run that is the site's real
@@ -131,24 +84,6 @@ class DeleteUrlCacheCaseTest extends WP_UnitTestCase {
 
 		$this->set_permalink_structure( '' );
 		parent::tear_down();
-	}
-
-	/**
-	 * Remove a directory and everything under it.
-	 *
-	 * @param string $dir Directory to remove.
-	 */
-	private static function rmdir_recursive( $dir ) {
-		// phpcs:disable WordPress.WP.AlternativeFunctions -- test fixture cleanup.
-		foreach ( (array) glob( trailingslashit( $dir ) . '*' ) as $entry ) {
-			if ( is_dir( $entry ) ) {
-				self::rmdir_recursive( $entry );
-			} else {
-				unlink( $entry );
-			}
-		}
-		rmdir( $dir );
-		// phpcs:enable WordPress.WP.AlternativeFunctions
 	}
 
 	/**
