@@ -490,8 +490,11 @@ function wpsc_get_auth_cookies() {
 
 	$cookie_hash   = defined( 'COOKIEHASH' ) ? COOKIEHASH : '';
 	$other_cookies = array(
-		'comment_cookie'  => 'comment_author_',
-		'postpass_cookie' => 'wp-postpass_',
+		'comment_cookie'       => 'comment_author_',
+		// A commenter may hold only the email or URL cookie, when the name was left blank.
+		'comment_email_cookie' => 'comment_author_email_',
+		'comment_url_cookie'   => 'comment_author_url_',
+		'postpass_cookie'      => 'wp-postpass_',
 	);
 
 	foreach ( $other_cookies as $cookie_key => $cookie_prefix ) {

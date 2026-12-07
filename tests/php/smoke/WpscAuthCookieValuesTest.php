@@ -12,9 +12,9 @@ use PHPUnit\Framework\TestCase;
 /**
  * The smoke tier runs without WordPress, so COOKIEHASH and LOGGED_IN_COOKIE are
  * undefined and the function falls back to matching the `wordpress_logged_in_`,
- * `wp-postpass_` and `comment_author_` prefixes. These tests deliberately do not
- * define those constants: they are process-wide, and defining one here would
- * change the regex for every other test in the run.
+ * `wp-postpass_` and `comment_author_` prefixes. A test that needs one of those
+ * constants defines it under @runInSeparateProcess: they are process-wide, and
+ * defining one in the shared process would change the regex for every later test.
  *
  * @covers ::wpsc_get_auth_cookie_values
  */
