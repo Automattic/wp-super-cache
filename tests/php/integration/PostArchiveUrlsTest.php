@@ -96,6 +96,31 @@ class PostArchiveUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A filter callback that returns something that isn't a URL on this site,
+	 * such as another language's domain or an array, doesn't stop the archive
+	 * being cleared or break the save. The URL it was given is cleared instead.
+	 */
+	public function test_archive_url_is_cleared_when_the_filter_returns_something_unusable() {
+		$post_id = $this->make_post();
+		foreach ( array( 'https://es.example.org/category/noticias/', array( 'not', 'a', 'url' ) ) as $unusable ) {
+			$filter = static function () use ( $unusable ) {
+				return $unusable;
+			};
+			add_filter( 'wpsc_post_purge_url', $filter );
+			$author   = $this->cache_page( '/author/ana/' );
+			$category = $this->cache_page( '/category/noticias/' );
+
+			wpsc_delete_post_archives( $post_id );
+
+			remove_filter( 'wpsc_post_purge_url', $filter );
+			$type = gettype( $unusable );
+			$this->assertFileDoesNotExist( $author, "The author archive was left in place when the filter returned a {$type}." );
+			$this->assertFileDoesNotExist( $category, "The category archive was left in place when the filter returned a {$type}." );
+			$this->remove_cache_fixtures();
+		}
+	}
+
+	/**
 	 * With WPML, a Spanish post clears the Spanish archives even when the
 	 * request runs in the default language, as WP-Cron does when it publishes
 	 * a scheduled post. Reported by the WPML team on #1123.
