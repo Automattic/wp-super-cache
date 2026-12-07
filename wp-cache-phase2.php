@@ -3438,6 +3438,8 @@ function wpsc_delete_post_archives( $post ) {
 		return;
 	}
 
+	$urls = array();
+
 	// Taxonomies - categories, tags, custom taxonomies
 	foreach ( get_object_taxonomies( $post, 'objects' ) as $taxonomy ) {
 
@@ -3457,8 +3459,7 @@ function wpsc_delete_post_archives( $post ) {
 				continue;
 			}
 
-			wpsc_delete_url_cache( $term_url );
-			wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of taxonomies: ' . $term_url );
+			$urls[] = $term_url;
 		}
 	}
 
@@ -3472,15 +3473,32 @@ function wpsc_delete_post_archives( $post ) {
 	}
 
 	if ( $archive_url ) {
-		wpsc_delete_url_cache( $archive_url );
-		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of post type archive: ' . $archive_url );
+		$urls[] = $archive_url;
 	}
 
 	// Author archive page
 	$author_url = get_author_posts_url( $post->post_author );
 	if ( $author_url ) {
-		wpsc_delete_url_cache( $author_url );
-		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of author archive: ' . $author_url );
+		$urls[] = $author_url;
+	}
+
+	foreach ( $urls as $url ) {
+		/**
+		 * Filters a URL cleared because a post changed.
+		 *
+		 * The URLs are built in the current language, which may not be the
+		 * post's: WP-Cron publishes a scheduled post in the default language.
+		 * A multilingual plugin can map each URL to the post's language here.
+		 * See #1135.
+		 *
+		 * @since $$next-version$$
+		 *
+		 * @param string $url     Absolute URL of an archive page the post is listed on.
+		 * @param int    $post_id The post that changed.
+		 */
+		$url = apply_filters( 'wpsc_post_purge_url', $url, $post->ID );
+		wpsc_delete_url_cache( $url );
+		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of archive: ' . $url );
 	}
 }
 
