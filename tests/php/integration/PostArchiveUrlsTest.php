@@ -1,26 +1,15 @@
 <?php
 /**
- * Tests for the archive pages cleared when a post changes, in the post's
- * language.
+ * Archive pages wpsc_delete_post_archives() clears, in the post's language.
  *
- * wpsc_delete_post_archives() builds its URLs with get_term_link() and
- * get_author_posts_url(), which multilingual plugins filter to the current
- * language. A scheduled post published by cron runs in the default language,
- * so a Spanish post cleared the English archives and left /es/ stale. Each URL
- * now goes through the wpsc_post_purge_url filter. See #1135.
+ * See #1135.
  *
  * @package automattic/wp-super-cache
  */
 class PostArchiveUrlsTest extends WP_UnitTestCase {
 
 	use Wpsc_Cache_Fixture;
-
-	/**
-	 * Topmost directories created by cache_page(), removed in tear_down().
-	 *
-	 * @var string[]
-	 */
-	private $created_dirs = array();
+	use Wpsc_Language_Pages_Fixture;
 
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
@@ -51,40 +40,9 @@ class PostArchiveUrlsTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		$this->restore_globals();
-
-		// Only what this test made: under wp-env the cache path is the site's own.
-		foreach ( $this->created_dirs as $dir ) {
-			if ( is_dir( $dir ) ) {
-				self::rmdir_recursive( $dir );
-			}
-		}
-		$this->created_dirs = array();
-
+		$this->remove_cache_fixtures();
 		$this->set_permalink_structure( '' );
 		parent::tear_down();
-	}
-
-	/**
-	 * Write a cached index.html for a site-relative path, where the serving side
-	 * would have put it.
-	 *
-	 * @param string $path Path below the home URL, such as '/es/author/ana/'.
-	 * @return string Path of the cached file.
-	 */
-	private function cache_page( $path ) {
-		$dir = trailingslashit( get_supercache_dir() . ltrim( $path, '/' ) );
-		$top = untrailingslashit( $dir );
-		while ( ! is_dir( dirname( $top ) ) ) {
-			$top = dirname( $top );
-		}
-		if ( ! is_dir( $top ) ) {
-			$this->created_dirs[] = $top;
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
-		mkdir( $dir, 0777, true );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
-		file_put_contents( $dir . 'index.html', '<html>cached</html>' );
-		return $dir . 'index.html';
 	}
 
 	/**
@@ -103,16 +61,19 @@ class PostArchiveUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Put a language directory after the home URL, as WPML does with
-	 * languages in directories.
+	 * Cache the post's Spanish author and category archives, clear the post's
+	 * archives, and assert both Spanish pages are gone.
 	 *
-	 * @param string $url  Absolute URL.
-	 * @param string $lang Language code.
-	 * @return string
+	 * @param int $post_id Post from make_post().
 	 */
-	private static function in_language( $url, $lang ) {
-		$home = trailingslashit( get_option( 'home' ) );
-		return $home . $lang . '/' . substr( $url, strlen( $home ) );
+	private function assert_spanish_archives_cleared( $post_id ) {
+		$author   = $this->cache_page( '/es/author/ana/' );
+		$category = $this->cache_page( '/es/category/noticias/' );
+
+		wpsc_delete_post_archives( $post_id );
+
+		$this->assertFileDoesNotExist( $author, 'The Spanish author archive was left in place.' );
+		$this->assertFileDoesNotExist( $category, 'The Spanish category archive was left in place.' );
 	}
 
 	/**
@@ -130,13 +91,8 @@ class PostArchiveUrlsTest extends WP_UnitTestCase {
 			10,
 			2
 		);
-		$author   = $this->cache_page( '/es/author/ana/' );
-		$category = $this->cache_page( '/es/category/noticias/' );
 
-		wpsc_delete_post_archives( $post_id );
-
-		$this->assertFileDoesNotExist( $author, 'The author archive the filter returned was left in place.' );
-		$this->assertFileDoesNotExist( $category, 'The category archive the filter returned was left in place.' );
+		$this->assert_spanish_archives_cleared( $post_id );
 	}
 
 	/**
@@ -146,72 +102,32 @@ class PostArchiveUrlsTest extends WP_UnitTestCase {
 	 */
 	public function test_wpml_spanish_post_clears_the_spanish_archives() {
 		$post_id = $this->make_post();
-		add_filter(
-			'wpml_element_language_code',
-			static function ( $lang, $args ) use ( $post_id ) {
-				return $post_id === $args['element_id'] ? 'es' : 'en';
-			},
-			10,
-			2
-		);
-		add_filter(
-			'wpml_permalink',
-			static function ( $url, $lang ) {
-				return 'en' === $lang ? $url : self::in_language( $url, $lang );
-			},
-			10,
-			2
-		);
-		$author   = $this->cache_page( '/es/author/ana/' );
-		$category = $this->cache_page( '/es/category/noticias/' );
+		$this->fake_wpml( array( $post_id => 'es' ) );
 
-		wpsc_delete_post_archives( $post_id );
-
-		$this->assertFileDoesNotExist( $author, 'The Spanish author archive was left in place.' );
-		$this->assertFileDoesNotExist( $category, 'The Spanish category archive was left in place.' );
+		$this->assert_spanish_archives_cleared( $post_id );
 	}
 
 	/**
 	 * Saving a Spanish post in the Spanish editor already builds Spanish
-	 * archive URLs, and they are cleared as they are, without asking WPML to
-	 * convert them again. Whether wpml_permalink leaves a URL that has its
-	 * language alone is untested on real WPML, so this stand-in does not.
+	 * archive URLs, and they are cleared as they are. The wpml_permalink
+	 * stand-in adds /es/ even to a URL that has it, so converting them again
+	 * would fail this test.
 	 */
 	public function test_wpml_leaves_urls_alone_when_the_current_language_is_the_posts() {
 		$post_id = $this->make_post();
-		add_filter(
-			'wpml_element_language_code',
-			static function ( $lang, $args ) use ( $post_id ) {
-				return $post_id === $args['element_id'] ? 'es' : 'en';
-			},
-			10,
-			2
-		);
+		$this->fake_wpml( array( $post_id => 'es' ) );
 		add_filter(
 			'wpml_current_language',
 			static function () {
 				return 'es';
 			}
 		);
-		add_filter(
-			'wpml_permalink',
-			static function ( $url, $lang ) {
-				return self::in_language( $url, $lang );
-			},
-			10,
-			2
-		);
 		$to_spanish = static function ( $url ) {
 			return self::in_language( $url, 'es' );
 		};
 		add_filter( 'author_link', $to_spanish );
 		add_filter( 'term_link', $to_spanish );
-		$author   = $this->cache_page( '/es/author/ana/' );
-		$category = $this->cache_page( '/es/category/noticias/' );
 
-		wpsc_delete_post_archives( $post_id );
-
-		$this->assertFileDoesNotExist( $author, 'The Spanish author archive was left in place.' );
-		$this->assertFileDoesNotExist( $category, 'The Spanish category archive was left in place.' );
+		$this->assert_spanish_archives_cleared( $post_id );
 	}
 }

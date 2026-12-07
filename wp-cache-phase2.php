@@ -3484,12 +3484,11 @@ function wpsc_delete_post_archives( $post ) {
 
 	foreach ( $urls as $url ) {
 		/**
-		 * Filters a URL cleared because a post changed.
+		 * Filters an archive URL cleared because a post changed.
 		 *
-		 * The URLs are built in the current language, which may not be the
-		 * post's: WP-Cron publishes a scheduled post in the default language.
-		 * A multilingual plugin can map each URL to the post's language here.
-		 * See #1135.
+		 * The URL is built in the current language, so a multilingual plugin
+		 * can map it to the post's language here. See #1135. The post's own
+		 * permalink is already in its language and doesn't pass through this.
 		 *
 		 * @since $$next-version$$
 		 *
