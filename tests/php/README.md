@@ -109,7 +109,8 @@ class MyWpscIntegrationTest extends WP_UnitTestCase {
 Run it: `make test-integration`. It starts a separate test site from
 `.wp-env.tests.json` on port 8889, with its own database, and runs the suite
 there with the WordPress test library wp-env provides. The suite never touches
-the development site on port 8888.
+the development site on port 8888. It installs into its own `wptests_` tables,
+so the test site's own content survives a run.
 
 To run the suite outside wp-env, point `WP_PHPUNIT__TESTS_CONFIG` at
 `tests/php/wp-tests-config.php` and set the `WP_PHPUNIT__DB_HOST`,

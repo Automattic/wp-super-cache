@@ -50,8 +50,14 @@ down: $(WP_ENV_BIN) ## Stop the development and test containers
 	-$(WP_ENV_TESTS) stop
 
 destroy: $(WP_ENV_BIN) ## Remove the development and test containers and their databases
-	$(WP_ENV) destroy
-	$(WP_ENV_TESTS) destroy
+	@# Ask once for both sites. wp-env's own prompt doesn't say which site it means,
+	@# so two in a row made it easy to keep one while thinking both were kept.
+	@read -r -p "Remove this checkout's development and test sites, with their databases? [y/N] " answer; \
+		case "$$answer" in [yY]*) ;; *) echo "Nothing removed."; exit 1 ;; esac
+	@# As with `make down`, either site may never have been started, and wp-env
+	@# exits 1 for one it never created. Carry on so the other is still removed.
+	-$(WP_ENV) destroy --force
+	-$(WP_ENV_TESTS) destroy --force
 
 status: $(WP_ENV_BIN) ## Show this checkout's sites: URLs, ports, and the install path named after its containers
 	@echo "Development site:"
@@ -84,10 +90,14 @@ test-release-scripts: ## Test the release script that fills in next-version tags
 
 # wp-env sets WP_TESTS_DIR in its cli container to a WordPress test library that
 # matches the WordPress it runs, with its own database settings, and
-# tests/php/bootstrap-integration.php uses it ahead of wp-phpunit.
+# tests/php/bootstrap-integration.php uses it ahead of wp-phpunit. That library's
+# config is a copy of the test site's wp-config.php, and the suite drops and
+# reinstalls its tables on every run. WORDPRESS_TABLE_PREFIX gives the suite its
+# own tables, so the test site at port 8889 keeps its wp_ tables and content.
 test-integration: $(WP_ENV_BIN) ## Run the full WordPress integration suite in Docker (starts the test site on port 8889)
 	$(WP_ENV_TESTS) start
 	$(WP_ENV_TESTS) run cli --env-cwd=wp-content/plugins/wp-super-cache \
+		env WORDPRESS_TABLE_PREFIX=wptests_ \
 		vendor/bin/phpunit -c phpunit-integration.9.xml.dist --colors=always
 
 ## Lint

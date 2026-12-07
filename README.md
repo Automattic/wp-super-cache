@@ -52,7 +52,7 @@ make seed        # create 100 random posts + 100 random pages for cache testing
 # ... hack on the plugin; files are live-mounted into the container ...
 make unseed      # delete only the content created by `make seed`
 make down        # stop containers
-make destroy     # stop and wipe the database
+make destroy     # remove both sites and their databases (asks first)
 ```
 
 Other useful targets:
