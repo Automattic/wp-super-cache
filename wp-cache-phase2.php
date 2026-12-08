@@ -2279,6 +2279,29 @@ function wp_cache_is_rejected( $uri ) {
 	return false;
 }
 
+/**
+ * The request URI a URL is requested with: its path and query string. This
+ * is what wp_cache_is_rejected() is given for a live request, so a rejected
+ * URL string anchored to the path, like ^/my-account/, matches a permalink
+ * the same way.
+ *
+ * @param string $url A full URL, like a permalink.
+ * @return string The path, with the query string if there is one, or the URL as it is if it can't be parsed.
+ */
+function wpsc_get_request_uri_of_url( $url ) {
+	$parts = parse_url( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- wp_parse_url() is not loaded in phase 2.
+	if ( ! is_array( $parts ) ) {
+		return $url;
+	}
+
+	$uri = isset( $parts['path'] ) && '' !== $parts['path'] ? $parts['path'] : '/';
+	if ( isset( $parts['query'] ) ) {
+		$uri .= '?' . $parts['query'];
+	}
+
+	return $uri;
+}
+
 function wp_cache_mutex_init() {
 	global $mutex, $wp_cache_mutex_disabled, $use_flock, $blog_cache_dir, $mutex_filename, $sem_id;
 

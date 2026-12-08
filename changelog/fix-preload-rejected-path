@@ -1,0 +1,4 @@
+Significance: patch
+Type: fixed
+
+Preload: match rejected URL strings against the path and query of each post, as for a live request, so rules anchored to the path skip the same pages.

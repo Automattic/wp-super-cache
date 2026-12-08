@@ -345,7 +345,8 @@ function wp_cron_preload_cache() {
 					continue;
 			}
 
-			if ( wp_cache_is_rejected( $url ) ) {
+			// a live request is matched by its path and query, not the whole URL
+			if ( wp_cache_is_rejected( wpsc_get_request_uri_of_url( $url ) ) ) {
 				wp_cache_debug( "wp_cron_preload_cache: skipped $url per rejected strings setting" );
 				continue;
 			}
