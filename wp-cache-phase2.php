@@ -2264,15 +2264,17 @@ function wp_cache_is_rejected( $uri ) {
 
 	$auto_rejected = array( '/wp-admin/', 'xmlrpc.php', 'wp-app.php' );
 	foreach ( $auto_rejected as $u ) {
-		if ( strstr( $uri, $u ) ) {
+		if ( false !== stripos( $uri, $u ) ) {
 			return true; // we don't allow caching of wp-admin for security reasons
 		}
 	}
 	if ( false == is_array( $cache_rejected_uri ) ) {
 		return false;
 	}
+	// Case-insensitive: the cache directory is named after the lowercased path
+	// (see wpsc_normalize_uri_case()), so /Register/ is cached as /register/.
 	foreach ( $cache_rejected_uri as $expr ) {
-		if ( $expr != '' && @preg_match( "~$expr~", $uri ) ) {
+		if ( $expr != '' && @preg_match( "~$expr~i", $uri ) ) {
 			return true;
 		}
 	}
