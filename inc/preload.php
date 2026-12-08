@@ -345,7 +345,7 @@ function wp_cron_preload_cache() {
 					continue;
 			}
 
-			if ( wp_cache_is_rejected( $url ) ) {
+			if ( wp_cache_is_rejected( wpsc_url_to_request_uri( $url ) ) ) {
 				wp_cache_debug( "wp_cron_preload_cache: skipped $url per rejected strings setting" );
 				continue;
 			}

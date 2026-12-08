@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * @covers ::wp_cache_is_rejected
+ * @covers ::wpsc_url_to_request_uri
  */
 class WpCacheIsRejectedTest extends TestCase {
 
@@ -98,5 +99,42 @@ class WpCacheIsRejectedTest extends TestCase {
 		$GLOBALS['cache_rejected_uri'] = array( 'register' );
 
 		$this->assertFalse( wp_cache_is_rejected( '/about/' ) );
+	}
+
+	/**
+	 * Preload checks permalinks, live requests check the request URI. Both have
+	 * to be rejected by the same rule, including one anchored to the path.
+	 *
+	 * @return array<string, array{string, string, string}>
+	 */
+	public function preload_urls(): array {
+		return array(
+			'anchored rule'          => array( '^/my-account/', 'https://example.com/my-account/', '/my-account/' ),
+			'anchored rule, subpage' => array( '^/my-account/', 'https://example.com/my-account/orders/', '/my-account/orders/' ),
+			'rule on the query'      => array( 'p=42$', 'https://example.com/?p=42', '/?p=42' ),
+			'plain string'           => array( 'register', 'https://example.com/register/', '/register/' ),
+		);
+	}
+
+	/**
+	 * @dataProvider preload_urls
+	 *
+	 * @param string $rule A rejected URL string as entered in the settings.
+	 * @param string $url  The permalink preload fetches.
+	 * @param string $uri  The request URI of the same page.
+	 */
+	public function test_preload_url_is_rejected_like_the_request_uri( string $rule, string $url, string $uri ): void {
+		$GLOBALS['cache_rejected_uri'] = array( $rule );
+
+		$this->assertSame( $uri, wpsc_url_to_request_uri( $url ) );
+		$this->assertTrue( wp_cache_is_rejected( $uri ) );
+		$this->assertTrue( wp_cache_is_rejected( wpsc_url_to_request_uri( $url ) ) );
+	}
+
+	/**
+	 * A URL with no path is the home page.
+	 */
+	public function test_url_without_a_path_is_the_home_page(): void {
+		$this->assertSame( '/', wpsc_url_to_request_uri( 'https://example.com' ) );
 	}
 }

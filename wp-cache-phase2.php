@@ -2220,6 +2220,28 @@ function wp_cache_is_rejected( $uri ) {
 	return false;
 }
 
+/**
+ * Path and query string of a URL, in the form wp_cache_is_rejected() expects.
+ *
+ * Rejected URL strings are matched against the request URI on live requests,
+ * so preload has to check the same thing. Checking the full permalink instead
+ * meant a rule anchored to the path, like ^/my-account/, never matched there.
+ *
+ * @param string $url Absolute URL.
+ * @return string The path, plus the query string if there is one.
+ */
+function wpsc_url_to_request_uri( $url ) {
+	$path  = parse_url( (string) $url, PHP_URL_PATH ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- smoke tests run without WordPress.
+	$query = parse_url( (string) $url, PHP_URL_QUERY ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+
+	$uri = is_string( $path ) && '' !== $path ? $path : '/';
+	if ( is_string( $query ) && '' !== $query ) {
+		$uri .= '?' . $query;
+	}
+
+	return $uri;
+}
+
 function wp_cache_mutex_init() {
 	global $mutex, $wp_cache_mutex_disabled, $use_flock, $blog_cache_dir, $mutex_filename, $sem_id;
 
