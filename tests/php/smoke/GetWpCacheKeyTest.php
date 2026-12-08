@@ -83,6 +83,30 @@ class GetWpCacheKeyTest extends TestCase {
 		$this->assertNotSame( $gzip_key, get_wp_cache_key( '/?s=foogzip' ) );
 	}
 
+	/** A URI ending in a newline doesn't get the key of the URI without it. */
+	public function test_trailing_newline_does_not_share_a_key(): void {
+		$this->assertNotSame( get_wp_cache_key( '/?s=foogzip' ), get_wp_cache_key( "/?s=foogzip\n" ) );
+	}
+
+	/**
+	 * The profile header a mobile visitor sends can't make their key the
+	 * same as another visitor's.
+	 *
+	 * @runInSeparateProcess
+	 */
+	public function test_mobile_profile_header_does_not_share_a_key(): void {
+		$GLOBALS['wp_cache_mobile_enabled']  = true;
+		$GLOBALS['wp_cache_mobile_browsers'] = 'iphone';
+		$_SERVER['HTTP_USER_AGENT']          = 'Desktop';
+
+		$GLOBALS['wp_cache_gzip_encoding'] = 'gzip';
+		$gzip_key                          = get_wp_cache_key( '/?s=foo-text/html-' );
+
+		$GLOBALS['wp_cache_gzip_encoding'] = '';
+		$_SERVER['HTTP_X_WAP_PROFILE']     = 'gzip-text/html';
+		$this->assertNotSame( $gzip_key, get_wp_cache_key( '/?s=foo' ) );
+	}
+
 	/**
 	 * A commenter's cookie hash is guessable from their name, so a request
 	 * without cookies must not get the commenter's key by appending it.

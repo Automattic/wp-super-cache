@@ -43,8 +43,9 @@ function get_wp_cache_key( $url = false ) {
 	$url = preg_replace( '/#.*$/', '', $url );
 	// "gzip" and a cookie md5 follow the URI directly, so a URI ending in either
 	// could get another request's key. A request URI can't hold a newline, so it
-	// keeps them apart.
-	if ( ( empty( $wp_cache_gzip_encoding ) && str_ends_with( $url, 'gzip' ) ) || preg_match( '/[0-9a-f]{32}$/', $url ) ) {
+	// keeps them apart; a URI already ending in one gets another, so it can't
+	// pass for one of those keys.
+	if ( ( empty( $wp_cache_gzip_encoding ) && str_ends_with( $url, 'gzip' ) ) || preg_match( '/[0-9a-f]{32}$/', $url ) || str_ends_with( $url, "\n" ) ) {
 		$url .= "\n";
 	}
 
@@ -851,11 +852,12 @@ function wp_cache_check_mobile( $cache_key ) {
 			return $cache_key . '-' . wp_cache_mobile_group( $user_agent );
 		}
 	}
+	// Hashed, so the visitor can't choose how their key ends.
 	if ( isset( $_SERVER['HTTP_X_WAP_PROFILE'] ) ) {
-		return $cache_key . '-' . $_SERVER['HTTP_X_WAP_PROFILE'];
+		return $cache_key . '-' . md5( $_SERVER['HTTP_X_WAP_PROFILE'] );
 	}
 	if ( isset( $_SERVER['HTTP_PROFILE'] ) ) {
-		return $cache_key . '-' . $_SERVER['HTTP_PROFILE'];
+		return $cache_key . '-' . md5( $_SERVER['HTTP_PROFILE'] );
 	}
 
 	if ( isset( $wp_cache_mobile_prefixes ) ) {
