@@ -852,12 +852,13 @@ function wp_cache_check_mobile( $cache_key ) {
 			return $cache_key . '-' . wp_cache_mobile_group( $user_agent );
 		}
 	}
-	// Hashed, so the visitor can't choose how their key ends.
+	// Hashed, so the visitor can't choose how their key ends. Phase 1 runs this
+	// before wp_unslash() exists, and the hash needs no sanitizing.
 	if ( isset( $_SERVER['HTTP_X_WAP_PROFILE'] ) ) {
-		return $cache_key . '-' . md5( $_SERVER['HTTP_X_WAP_PROFILE'] );
+		return $cache_key . '-' . md5( $_SERVER['HTTP_X_WAP_PROFILE'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 	}
 	if ( isset( $_SERVER['HTTP_PROFILE'] ) ) {
-		return $cache_key . '-' . md5( $_SERVER['HTTP_PROFILE'] );
+		return $cache_key . '-' . md5( $_SERVER['HTTP_PROFILE'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 	}
 
 	if ( isset( $wp_cache_mobile_prefixes ) ) {
