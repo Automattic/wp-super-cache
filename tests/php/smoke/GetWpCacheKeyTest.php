@@ -74,6 +74,24 @@ class GetWpCacheKeyTest extends TestCase {
 		$this->assertStringNotContainsString( 'index.php', $key );
 	}
 
+	/** Requests with and without gzip never share a key. */
+	public function test_gzip_and_plain_requests_do_not_share_a_key(): void {
+		$GLOBALS['wp_cache_gzip_encoding'] = 'gzip';
+		$gzip_key                          = get_wp_cache_key( '/?s=foo' );
+
+		$GLOBALS['wp_cache_gzip_encoding'] = '';
+		$this->assertNotSame( $gzip_key, get_wp_cache_key( '/?s=foogzip' ) );
+	}
+
+	/** Existing cache files must keep being found after an update. */
+	public function test_keys_for_other_uris_do_not_change(): void {
+		$this->assertSame( 'example.com0/foo/-text/html', get_wp_cache_key( '/foo/' ) );
+
+		$GLOBALS['wp_cache_gzip_encoding'] = 'gzip';
+		$this->assertSame( 'example.com0/foo/gzip-text/html', get_wp_cache_key( '/foo/' ) );
+		$this->assertSame( 'example.com0/?s=foogzipgzip-text/html', get_wp_cache_key( '/?s=foogzip' ) );
+	}
+
 	/** A URL fragment is stripped before the key is built. */
 	public function test_fragment_is_stripped(): void {
 		$key = get_wp_cache_key( '/page/#section' );

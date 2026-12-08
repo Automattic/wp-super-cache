@@ -40,6 +40,14 @@ function get_wp_cache_key( $url = false ) {
 	}
 	$server_port = isset( $_SERVER['SERVER_PORT'] ) ? intval( $_SERVER['SERVER_PORT'] ) : 0;
 
+	// The URI is followed directly by "gzip" or nothing, so a URI ending in
+	// "gzip" needs a separator to keep its key apart from the gzip key of the
+	// URI without it. A request URI can't hold a newline, so that's used. Other
+	// keys don't change, so existing cache files are still found.
+	if ( empty( $wp_cache_gzip_encoding ) && 'gzip' === substr( preg_replace( '/#.*$/', '', $url ), -4 ) ) {
+		$url .= "\n";
+	}
+
 	// Prepare a tag to include in the cache key if the request is anything other than text/html
 	$accept = wpsc_get_accept_header();
 	if ( $accept === 'text/html' ) {
