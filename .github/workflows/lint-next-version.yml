@@ -20,8 +20,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+      # The checkout is the PR merged into the current base branch, so compare
+      # against that branch. base.sha can be the older commit the PR started
+      # from, and then every @since that a release wrote since counts as added.
       - name: Check $$next-version$$ usage in added lines
-        run: bash scripts/check-next-version-tag.sh "${{ github.event.pull_request.base.sha }}"
+        run: bash scripts/check-next-version-tag.sh "origin/${{ github.base_ref }}"
 
   replace-next-version-tag:
     # Not exempt for release PRs: the replacer is what cuts them.
