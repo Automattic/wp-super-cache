@@ -2203,7 +2203,7 @@ function wp_cache_is_rejected( $uri ) {
 
 	$auto_rejected = array( '/wp-admin/', 'xmlrpc.php', 'wp-app.php' );
 	foreach ( $auto_rejected as $u ) {
-		if ( strstr( $uri, $u ) ) {
+		if ( false !== stripos( $uri, $u ) ) {
 			return true; // we don't allow caching of wp-admin for security reasons
 		}
 	}

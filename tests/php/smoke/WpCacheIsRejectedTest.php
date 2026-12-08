@@ -67,6 +67,31 @@ class WpCacheIsRejectedTest extends TestCase {
 	}
 
 	/**
+	 * The built-in exclusions match in any case too.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function auto_rejected_in_any_case(): array {
+		return array(
+			'wp-admin'           => array( '/wp-admin/options.php' ),
+			'uppercase wp-admin' => array( '/WP-Admin/options.php' ),
+			'uppercase xmlrpc'   => array( '/XMLRPC.php' ),
+			'uppercase wp-app'   => array( '/WP-App.php' ),
+		);
+	}
+
+	/**
+	 * @dataProvider auto_rejected_in_any_case
+	 *
+	 * @param string $uri The request URI.
+	 */
+	public function test_auto_rejected_urls_match_regardless_of_case( string $uri ): void {
+		$GLOBALS['cache_rejected_uri'] = array();
+
+		$this->assertTrue( wp_cache_is_rejected( $uri ) );
+	}
+
+	/**
 	 * Other URLs are still cached.
 	 */
 	public function test_other_urls_are_not_rejected(): void {
