@@ -67,11 +67,13 @@ class GetWpCacheKeyTest extends TestCase {
 		$this->assertStringNotContainsString( '/from-global/', $key );
 	}
 
-	/** '/index.php' is normalised to '/' so it does not leak into the key. */
-	public function test_index_php_is_normalised(): void {
-		$key = get_wp_cache_key( '/index.php' );
-
-		$this->assertStringNotContainsString( 'index.php', $key );
+	/**
+	 * A URI with /index.php in it writes a legacy file, so it must be keyed as
+	 * sent: folding it into another URI's key would let it replace that page.
+	 */
+	public function test_index_php_uri_does_not_share_another_uris_key(): void {
+		$this->assertNotSame( get_wp_cache_key( '/' ), get_wp_cache_key( '/index.php' ) );
+		$this->assertNotSame( get_wp_cache_key( '/?p=1' ), get_wp_cache_key( '/index.php?p=1' ) );
 	}
 
 	/** A URL fragment is stripped before the key is built. */

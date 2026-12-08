@@ -51,7 +51,7 @@ function get_wp_cache_key( $url = false ) {
 	return do_cacheaction(
 		'wp_cache_key',
 		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
-		wp_cache_check_mobile( $WPSC_HTTP_HOST . $server_port . preg_replace( '/#.*$/', '', str_replace( '/index.php', '/', $url ) ) . $wp_cache_gzip_encoding . wp_cache_get_cookies_values() . '-' . wpsc_get_accept_header() . $accept_tag )
+		wp_cache_check_mobile( $WPSC_HTTP_HOST . $server_port . preg_replace( '/#.*$/', '', $url ) . $wp_cache_gzip_encoding . wp_cache_get_cookies_values() . '-' . wpsc_get_accept_header() . $accept_tag )
 	);
 }
 
@@ -258,6 +258,9 @@ function wp_cache_serve_cache_file() {
 			return false;
 		} elseif ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
 			wp_cache_debug( 'Host has a port. Cannot serve a supercache file.' );
+			return false;
+		} elseif ( ! wpsc_uri_may_use_supercache( (string) ( $GLOBALS['wpsc_unsanitized_request_uri'] ?? '' ) ) ) {
+			wp_cache_debug( 'URI has /index.php. Cannot serve a supercache file.' );
 			return false;
 		} elseif ( wp_cache_get_cookies_values() != '' ) {
 			wp_cache_debug( 'Cookies found. Cannot serve a supercache file. ' . wp_cache_get_cookies_values() );
@@ -2792,6 +2795,9 @@ function wp_cache_get_ob( &$buffer ) {
 	} elseif ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
 		wp_cache_debug( 'Supercache disabled: Host has a port.', 2 );
 		$super_cache_enabled = false;
+	} elseif ( ! wpsc_uri_may_use_supercache( (string) ( $GLOBALS['wpsc_unsanitized_request_uri'] ?? '' ) ) ) {
+		wp_cache_debug( 'Supercache disabled: URI has /index.php.', 2 );
+		$super_cache_enabled = false;
 	}
 
 	$tmp_wpcache_filename = $cache_path . uniqid( (string) wp_rand(), true ) . '.tmp';
@@ -4246,17 +4252,12 @@ function wpsc_clean_supercache_path( $uri ) {
  * @param string $raw_uri    Request URI as received, before tracking parameters are removed.
  * @param string $uri        Request URI after tracking parameters are removed, before sanitizing.
  * @param string $stored_uri Request URI that the cache key and folder are built from.
- * @return string The rule that refuses the write ('fragment', 'index-php', 'sanitized' or 'path'), or '' if it may write.
+ * @return string The rule that refuses the write ('fragment', 'sanitized' or 'path'), or '' if it may write.
  */
 function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
 	// Removing tracking parameters drops a fragment, so look at the URI as received.
 	if ( false !== strpos( $raw_uri, '#' ) ) {
 		return 'fragment';
-	}
-
-	// The legacy key turns every /index.php into /, wherever it is in the URI.
-	if ( false !== strpos( $uri, '/index.php' ) ) {
-		return 'index-php';
 	}
 
 	// esc_url_raw() encodes [ and ] in the query (?filter[color]=red). PHP
@@ -4270,17 +4271,31 @@ function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
 	// The folder is named after the cleaned-up path, then repeated slashes are
 	// collapsed and "." segments are resolved. Case is left out of the
 	// comparison: the folder is lowercased, and WordPress routes paths
-	// case-insensitively.
+	// case-insensitively. A URI that can't use supercache has no folder to check.
 	$path = preg_replace( '/\?.*$/s', '', $uri );
 	if (
 		false !== strpos( $path, '//' ) ||
 		preg_match( '#(^|/)\.(/|$)#', $path ) ||
-		wpsc_clean_supercache_path( $path ) !== wpsc_normalize_uri_case( $path )
+		( wpsc_uri_may_use_supercache( $uri ) && wpsc_clean_supercache_path( $path ) !== wpsc_normalize_uri_case( $path ) )
 	) {
 		return 'path';
 	}
 
 	return '';
+}
+
+/**
+ * Whether a request URI may read or write supercache files.
+ *
+ * The supercache folder drops "index.php", so /index.php/foo/ would share the
+ * folder of /foo/. Those URIs, as on sites with /index.php/ permalinks, use
+ * only legacy files, whose key has the whole URI.
+ *
+ * @param string $uri Request URI.
+ * @return bool
+ */
+function wpsc_uri_may_use_supercache( $uri ) {
+	return false === strpos( $uri, '/index.php' );
 }
 
 /**
