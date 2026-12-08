@@ -44,8 +44,9 @@ function get_wp_cache_key( $url = false ) {
 	// Nothing separates the URI from the gzip marker or cookie hash after it, so
 	// an ambiguous URI is made to end in a newline, which a real request URI
 	// can't contain. A URI already ending in a newline gets another, so it can't
-	// produce one of those keys.
-	if ( ( empty( $wp_cache_gzip_encoding ) && str_ends_with( $url, 'gzip' ) ) || preg_match( '/[0-9a-f]{32}$/', $url ) || str_ends_with( $url, "\n" ) ) {
+	// produce one of those keys. When the gzip marker is present it separates
+	// them already, so those keys are left alone.
+	if ( empty( $wp_cache_gzip_encoding ) && ( str_ends_with( $url, 'gzip' ) || preg_match( '/[0-9a-f]{32}$/', $url ) || str_ends_with( $url, "\n" ) ) ) {
 		$url .= "\n";
 	}
 

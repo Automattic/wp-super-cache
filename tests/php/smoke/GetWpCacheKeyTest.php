@@ -149,6 +149,8 @@ class GetWpCacheKeyTest extends TestCase {
 		$GLOBALS['wp_cache_gzip_encoding'] = 'gzip';
 		$this->assertSame( 'example.com0/foo/gzip-text/html', get_wp_cache_key( '/foo/' ) );
 		$this->assertSame( 'example.com0/?s=foogzipgzip-text/html', get_wp_cache_key( '/?s=foogzip' ) );
+		$token = md5( 'token' );
+		$this->assertSame( "example.com0/dl/?t={$token}gzip-text/html", get_wp_cache_key( "/dl/?t={$token}" ) );
 
 		$_COOKIE = array( 'comment_author_x' => 'Alice' );
 		$this->assertSame( 'example.com0/foo/gzip' . md5( 'Alice,' ) . '-text/html', get_wp_cache_key( '/foo/' ) );
