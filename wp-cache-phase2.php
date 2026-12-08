@@ -40,11 +40,10 @@ function get_wp_cache_key( $url = false ) {
 	}
 	$server_port = isset( $_SERVER['SERVER_PORT'] ) ? intval( $_SERVER['SERVER_PORT'] ) : 0;
 
-	// The URI is followed directly by "gzip" or nothing, so a URI ending in
-	// "gzip" needs a separator to keep its key apart from the gzip key of the
-	// URI without it. A request URI can't hold a newline, so that's used. Other
-	// keys don't change, so existing cache files are still found.
-	if ( empty( $wp_cache_gzip_encoding ) && 'gzip' === substr( preg_replace( '/#.*$/', '', $url ), -4 ) ) {
+	$url = preg_replace( '/#.*$/', '', $url );
+	// Without gzip, a URI ending in "gzip" would get the gzip key of the URI
+	// without it. A request URI can't hold a newline, so it keeps them apart.
+	if ( empty( $wp_cache_gzip_encoding ) && str_ends_with( $url, 'gzip' ) ) {
 		$url .= "\n";
 	}
 

@@ -1,23 +1,11 @@
-import { describe, expect, beforeAll, beforeEach, test } from '@jest/globals';
-import axios from 'axios';
+import { describe, expect, beforeAll, test } from '@jest/globals';
 import { updateSettings } from '../lib/plugin-settings';
-import { deleteCacheDirectory, getAuthCookie, getSiteUrl } from '../lib/plugin-tools';
+import { getAuthCookie } from '../lib/plugin-tools';
+import { loadPage } from '../lib/test-tools';
 import { resetEnvironmnt, wpcli } from '../lib/wordpress-tools';
 
-/**
- * Load a page, asking for it gzipped or not.
- *
- * @param {string}  path - Path within the test site.
- * @param {boolean} gzip - Whether to accept a gzipped response.
- */
-async function loadPageWith( path: string, gzip: boolean ): Promise< string > {
-	const response = await axios.get( getSiteUrl( path ), {
-		headers: { Accept: 'text/html', 'Accept-Encoding': gzip ? 'gzip' : 'identity' },
-	} );
-	expect( response.status ).toBe( 200 );
-
-	return response.data;
-}
+const uncompressed = { 'Accept-Encoding': 'identity' };
+const compressed = { 'Accept-Encoding': 'gzip' };
 
 describe( 'compressed and uncompressed requests', () => {
 	beforeAll( async () => {
@@ -29,15 +17,11 @@ describe( 'compressed and uncompressed requests', () => {
 		} );
 	} );
 
-	beforeEach( async () => {
-		await deleteCacheDirectory();
-	} );
-
 	test( 'keep separate cache files', async () => {
-		const plain = await loadPageWith( '/?s=foogzip', false );
+		const plain = await loadPage( '/', { s: 'foogzip' }, uncompressed );
 		expect( plain ).toContain( 'foogzip' );
-		expect( await loadPageWith( '/?s=foogzip', false ) ).toBe( plain );
+		expect( await loadPage( '/', { s: 'foogzip' }, uncompressed ) ).toBe( plain );
 
-		expect( await loadPageWith( '/?s=foo', true ) ).not.toContain( 'foogzip' );
+		expect( await loadPage( '/', { s: 'foo' }, compressed ) ).not.toContain( 'foogzip' );
 	} );
 } );
