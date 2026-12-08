@@ -1720,35 +1720,37 @@ function wpsc_page_subdirs( $page_dir ) {
 }
 
 /**
- * Clear the cached pages of a URL.
+ * A URL's cache directory, relative to the supercache directory.
  *
- * @param string $url    The page's URL.
- * @param bool   $delete True to delete the pages, and the pages under them
- *                       listed by wpsc_page_subdirs(), for a page that won't be rebuilt. False to
- *                       keep stale copies (.needs-rebuild) to serve while it is.
- * @return bool False if the URL can't be mapped to a cache directory.
+ * @param string $url The page's URL.
+ * @return string|false False if the URL can't be mapped to a cache directory.
  */
-function wpsc_delete_url_cache( $url, $delete = false ) {
+function wpsc_url_cache_dir( $url ) {
 	if ( str_contains( $url, '?' ) ) {
-		wp_cache_debug( 'wpsc_delete_url_cache: URL contains the character "?". Not deleting URL: ' . $url );
+		wp_cache_debug( 'wpsc_url_cache_dir: URL contains the character "?". Not deleting URL: ' . $url );
 		return false;
 	}
 	// $url is a WordPress-generated permalink, so it can differ from the folder
 	// on disk: its percent escapes are lowercase (#1081) and it may contain
 	// /index.php/, which the folder name drops.
 	$dir = wpsc_supercache_folder_path( str_replace( get_option( 'home' ), '', $url ) );
-	if ( $dir != '' ) {
+	return '' !== $dir ? $dir : false;
+}
+
+/**
+ * Clear the cached pages of a URL.
+ *
+ * @param string $url    The page's URL.
+ * @param bool   $delete True to delete the page, for a page that won't be rebuilt.
+ *                       False to keep stale copies (.needs-rebuild) to serve while it is.
+ * @return bool False if the URL can't be mapped to a cache directory.
+ */
+function wpsc_delete_url_cache( $url, $delete = false ) {
+	$dir = wpsc_url_cache_dir( $url );
+	if ( false !== $dir ) {
 		$supercachedir = get_supercache_dir();
 		if ( $delete ) {
-			$page_dir = trailingslashit( $supercachedir . $dir );
-			// At the site root these directories are the whole site's feed, date archives and so on.
-			if ( '' !== trim( $dir, '/' ) ) {
-				foreach ( wpsc_page_subdirs( $page_dir ) as $subdir ) {
-					wpsc_delete_files( $subdir );
-				}
-			}
-			// Last, so the directory is empty and can be removed.
-			wpsc_delete_files( $page_dir );
+			wpsc_delete_files( $supercachedir . $dir );
 		} else {
 			wpsc_rebuild_files( $supercachedir . $dir );
 		}
@@ -3626,13 +3628,7 @@ function wp_cache_clear_cache( $blog_id = 0 ) {
 	do_action( 'wp_cache_cleared' );
 }
 
-/**
- * Clear the cached archive pages a post appears on.
- *
- * @param int|WP_Post $post   The post.
- * @param bool        $delete Delete the pages instead of keeping stale copies. See wpsc_delete_url_cache().
- */
-function wpsc_delete_post_archives( $post, $delete = false ) {
+function wpsc_delete_post_archives( $post ) {
 	$post = @get_post( $post );
 	if ( ! is_object( $post ) ) {
 		return;
@@ -3657,7 +3653,7 @@ function wpsc_delete_post_archives( $post, $delete = false ) {
 				continue;
 			}
 
-			wpsc_delete_url_cache( $term_url, $delete );
+			wpsc_delete_url_cache( $term_url );
 			wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of taxonomies: ' . $term_url );
 		}
 	}
@@ -3672,14 +3668,14 @@ function wpsc_delete_post_archives( $post, $delete = false ) {
 	}
 
 	if ( $archive_url ) {
-		wpsc_delete_url_cache( $archive_url, $delete );
+		wpsc_delete_url_cache( $archive_url );
 		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of post type archive: ' . $archive_url );
 	}
 
 	// Author archive page
 	$author_url = get_author_posts_url( $post->post_author );
 	if ( $author_url ) {
-		wpsc_delete_url_cache( $author_url, $delete );
+		wpsc_delete_url_cache( $author_url );
 		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of author archive: ' . $author_url );
 	}
 }
@@ -3815,12 +3811,38 @@ function wpsc_post_transition( $new_status, $old_status, $post ) {
 	}
 
 	wp_cache_debug( 'wpsc_post_transition: deleting cache of post: ' . $post_url );
-	// Nothing rebuilds a withdrawn post, so a .needs-rebuild copy would only sit on disk.
-	wpsc_delete_url_cache( $post_url, true );
+	wpsc_delete_withdrawn_post_cache( $post->ID, $post_url );
 	// Logged-out visitors never saw a private post, so it isn't on their cached archives.
+	// The archives are still live and get rebuilt, so they keep stale copies meanwhile.
 	if ( 'publish' === $old_status ) {
-		wpsc_delete_post_archives( $post, true );
+		wpsc_delete_post_archives( $post );
 	}
+}
+
+/**
+ * Delete a withdrawn post's cached pages.
+ *
+ * Nothing rebuilds a withdrawn post, so a .needs-rebuild copy would only sit
+ * on disk. The pages under it listed by wpsc_page_subdirs() go too, except at
+ * a home page, such as the site root or a language home like /es/, where those
+ * directories hold the feed, date archives and so on of everything listed there.
+ *
+ * @param int    $post_id The post.
+ * @param string $url     The URL the post had while it was published.
+ */
+function wpsc_delete_withdrawn_post_cache( $post_id, $url ) {
+	$homes   = wpsc_post_change_home_urls( $post_id );
+	$homes[] = get_option( 'home' ); // Even if a filter dropped it.
+	$is_home = in_array( untrailingslashit( $url ), array_map( 'untrailingslashit', $homes ), true );
+
+	$dir = wpsc_url_cache_dir( $url );
+	if ( false !== $dir && ! $is_home ) {
+		foreach ( wpsc_page_subdirs( trailingslashit( get_supercache_dir() . $dir ) ) as $subdir ) {
+			wpsc_delete_files( $subdir );
+		}
+	}
+	// Last, so the directory is empty and can be removed.
+	wpsc_delete_url_cache( $url, true );
 }
 
 /* check if we want to clear out all cached files on post updates, otherwise call standard wp_cache_post_change() */

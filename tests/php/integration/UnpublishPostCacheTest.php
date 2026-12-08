@@ -284,8 +284,13 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		$this->assertSame( array( '2024/index-https.html', 'feed/index.html' ), $this->files_under( $root ) );
 	}
 
-	/** The category archive the withdrawn post was listed on is deleted, not kept as a stale copy. */
-	public function test_withdrawing_a_post_deletes_its_category_archive() {
+	/**
+	 * A published post's cached category archive, and the post itself.
+	 *
+	 * @param string[] $files Files to cache under the archive.
+	 * @return array{0:int,1:string} Post ID and the archive's cache directory.
+	 */
+	private function published_post_with_cached_archive( array $files ) {
 		$term_id = self::factory()->category->create( array( 'slug' => 'withdrawn-news' ) );
 		$post_id = self::factory()->post->create(
 			array(
@@ -293,7 +298,17 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 				'post_category' => array( $term_id ),
 			)
 		);
-		$archive = $this->cache_files( get_term_link( $term_id, 'category' ), array( 'index-https.html' ) );
+		$archive = $this->cache_files( get_term_link( $term_id, 'category' ), $files );
+
+		return array( $post_id, $archive );
+	}
+
+	/**
+	 * The archive is still live and gets rebuilt, so it keeps a stale copy to
+	 * serve meanwhile, as on an edit, rather than going cold.
+	 */
+	public function test_withdrawing_a_post_keeps_a_stale_copy_of_its_category_archive() {
+		list( $post_id, $archive ) = $this->published_post_with_cached_archive( array( 'index-https.html' ) );
 
 		wp_update_post(
 			array(
@@ -302,7 +317,64 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array(), $this->files_under( $archive ) );
+		$this->assertSame( array( 'index-https.html.needs-rebuild' ), $this->files_under( $archive ) );
+	}
+
+	/**
+	 * Archives paginate under page/, so a numbered directory under one is
+	 * other content, here a child category with a numeric slug.
+	 */
+	public function test_withdrawing_a_post_keeps_the_cached_pages_under_its_archive() {
+		list( $post_id, $archive ) = $this->published_post_with_cached_archive( array( '2024/index-https.html' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame( array( '2024/index-https.html' ), $this->files_under( $archive ) );
+	}
+
+	/**
+	 * A multilingual plugin can put a translated front page at a language
+	 * home such as /es/, where feed/ and the numbered directories belong to
+	 * that language's whole site, as at the site root.
+	 */
+	public function test_withdrawing_a_language_home_page_keeps_that_languages_feed() {
+		$page_id  = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			)
+		);
+		$language = home_url( '/es/' );
+		add_filter(
+			'page_link',
+			function ( $link, $id ) use ( $page_id, $language ) {
+				return $id === $page_id ? $language : $link;
+			},
+			10,
+			2
+		);
+		add_filter(
+			'wpsc_post_change_home_urls',
+			function ( $urls ) use ( $language ) {
+				$urls[] = $language;
+				return $urls;
+			}
+		);
+		$home = $this->cache_files( $language, array( 'index-https.html', 'feed/index.html', '2024/index-https.html' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $page_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame( array( '2024/index-https.html', 'feed/index.html' ), $this->files_under( $home ) );
 	}
 
 	/** A child page lives under its parent's directory and stays cached when the parent is withdrawn. */
