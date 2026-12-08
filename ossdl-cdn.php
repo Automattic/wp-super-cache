@@ -215,9 +215,12 @@ function scossdl_off_filter( $content ) {
 
 	$ossdl_arr_of_cnames = apply_filters( 'wpsc_cdn_urls', $ossdl_arr_of_cnames );
 
-	$dirs  = scossdl_off_additional_directories();
-	$regex = '`(?<=[(\"\'])' . preg_quote( $ossdl_off_blog_url, '`' ) . '/(?:((?:' . $dirs . ')[^\"\')]+)|([^/\"\']+\.[^/\"\')]+))(?=[\"\')])`';
-	return preg_replace_callback( $regex, 'scossdl_off_rewriter', $content );
+	$dirs      = scossdl_off_additional_directories();
+	$regex     = '`(?<=[(\"\'])' . preg_quote( $ossdl_off_blog_url, '`' ) . '/(?:((?:' . $dirs . ')[^\"\')]+)|([^/\"\']+\.[^/\"\')]+))(?=[\"\')])`';
+	$rewritten = preg_replace_callback( $regex, 'scossdl_off_rewriter', $content );
+
+	// On a PCRE error (backtrack limit on long dot-separated text), serve the page unrewritten.
+	return null === $rewritten ? $content : $rewritten;
 }
 
 /**
