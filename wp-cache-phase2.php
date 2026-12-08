@@ -2272,7 +2272,8 @@ function wp_cache_is_rejected( $uri ) {
 		return false;
 	}
 	foreach ( $cache_rejected_uri as $expr ) {
-		if ( $expr != '' && @preg_match( '~' . wpsc_escape_tilde_delimiter( $expr ) . '~', $uri ) ) {
+		// An admin can save an invalid regular expression; it rejects nothing.
+		if ( '' !== $expr && @preg_match( '~' . wpsc_escape_tilde_delimiter( $expr ) . '~', $uri ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			return true;
 		}
 	}

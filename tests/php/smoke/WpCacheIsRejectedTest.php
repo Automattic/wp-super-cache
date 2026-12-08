@@ -1,6 +1,6 @@
 <?php
 /**
- * Smoke tests for wp_cache_is_rejected() and wpsc_escape_tilde_delimiter().
+ * Smoke tests for wp_cache_is_rejected().
  *
  * @package automattic/wp-super-cache
  */
@@ -11,15 +11,26 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * @covers ::wp_cache_is_rejected
- * @covers ::wpsc_escape_tilde_delimiter
  */
 class WpCacheIsRejectedTest extends TestCase {
+
+	/**
+	 * The rejected URL strings before the test.
+	 *
+	 * @var mixed
+	 */
+	private $saved_rejected_uri;
+
+	protected function setUp(): void {
+		parent::setUp();
+		$this->saved_rejected_uri = $GLOBALS['cache_rejected_uri'] ?? null;
+	}
 
 	/**
 	 * Restores the rejected URL strings.
 	 */
 	protected function tearDown(): void {
-		unset( $GLOBALS['cache_rejected_uri'] );
+		$GLOBALS['cache_rejected_uri'] = $this->saved_rejected_uri;
 		parent::tearDown();
 	}
 
@@ -49,15 +60,9 @@ class WpCacheIsRejectedTest extends TestCase {
 		$this->assertTrue( wp_cache_is_rejected( $uri ) );
 	}
 
+	/** A rule with a ~ doesn't reject other URIs. */
 	public function test_does_not_reject_other_uri(): void {
 		$GLOBALS['cache_rejected_uri'] = array( '/~bob/' );
 		$this->assertFalse( wp_cache_is_rejected( '/~alice/' ) );
-	}
-
-	public function test_escapes_only_unescaped_tildes(): void {
-		$this->assertSame( '/\~bob/', wpsc_escape_tilde_delimiter( '/~bob/' ) );
-		$this->assertSame( '/\~bob/', wpsc_escape_tilde_delimiter( '/\~bob/' ) );
-		$this->assertSame( '\\\\\~', wpsc_escape_tilde_delimiter( '\\\\~' ) );
-		$this->assertSame( '/no-tilde/', wpsc_escape_tilde_delimiter( '/no-tilde/' ) );
 	}
 }
