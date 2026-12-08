@@ -2255,6 +2255,29 @@ function wpsc_is_rejected_cookie() {
 	return false;
 }
 
+/**
+ * Whether the rejected URL strings reject a full URL, such as a permalink.
+ *
+ * Checks the URL the same way a live request for it is checked: rules see the
+ * path and query string, not the scheme or host, so `^/my-account/` matches.
+ *
+ * @param string $url Full URL.
+ * @return bool True if the page must not be cached.
+ */
+function wpsc_is_url_rejected( $url ) {
+	$parts = wp_parse_url( $url );
+	if ( false === $parts ) {
+		return true; // Unparseable: don't cache.
+	}
+
+	$uri = isset( $parts['path'] ) ? $parts['path'] : '/';
+	if ( isset( $parts['query'] ) ) {
+		$uri .= '?' . $parts['query'];
+	}
+
+	return wp_cache_is_rejected( $uri );
+}
+
 function wp_cache_is_rejected( $uri ) {
 	global $cache_rejected_uri;
 
