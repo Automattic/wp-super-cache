@@ -2475,6 +2475,30 @@ function wpsc_is_fatal_error() {
 	return false;
 }
 
+/**
+ * Run a page-buffer filter, keeping the page if a callback returns nothing usable.
+ *
+ * A callback that fails and returns null, false or '' would otherwise blank the
+ * page for every visitor.
+ *
+ * @param string $hook_name Filter hook name.
+ * @param string $buffer    The page.
+ * @return string The filtered page, or $buffer if the result was not a non-empty string.
+ */
+function wpsc_apply_buffer_filter( $hook_name, $buffer ) {
+	$filtered = apply_filters( $hook_name, $buffer );
+
+	if ( ! is_string( $filtered ) || '' === $filtered ) {
+		// Redirects, HEAD requests and 304s arrive empty; that's not a callback's fault.
+		if ( '' !== $buffer ) {
+			wp_cache_debug( "wpsc_apply_buffer_filter: a {$hook_name} callback returned an empty or non-string page. Ignoring it." );
+		}
+		return $buffer;
+	}
+
+	return $filtered;
+}
+
 function wp_cache_ob_callback( $buffer ) {
 	global $wp_cache_pages, $wp_query, $wp_super_cache_query, $cache_acceptable_files, $wp_cache_no_cache_for_get, $wp_cache_request_uri, $do_rebuild_list, $wpsc_file_mtimes, $wpsc_save_headers, $super_cache_enabled;
 	$script = basename( $_SERVER['PHP_SELF'] );
@@ -2498,7 +2522,7 @@ function wp_cache_ob_callback( $buffer ) {
 		wpsc_catch_http_status_code( http_response_code() );
 	}
 
-	$buffer = apply_filters( 'wp_cache_ob_callback_filter', $buffer );
+	$buffer = wpsc_apply_buffer_filter( 'wp_cache_ob_callback_filter', $buffer );
 
 	if ( defined( 'DONOTCACHEPAGE' ) ) {
 		wp_cache_debug( 'DONOTCACHEPAGE defined. Caching disabled.', 2 );
@@ -2865,7 +2889,7 @@ function wp_cache_get_ob( &$buffer ) {
 	}
 
 	$added_cache = 0;
-	$buffer      = apply_filters( 'wpsupercache_buffer', $buffer );
+	$buffer      = wpsc_apply_buffer_filter( 'wpsupercache_buffer', $buffer );
 	wp_cache_append_tag( $buffer );
 
 	/*

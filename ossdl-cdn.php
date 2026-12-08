@@ -215,9 +215,19 @@ function scossdl_off_filter( $content ) {
 
 	$ossdl_arr_of_cnames = apply_filters( 'wpsc_cdn_urls', $ossdl_arr_of_cnames );
 
-	$dirs  = scossdl_off_additional_directories();
-	$regex = '`(?<=[(\"\'])' . preg_quote( $ossdl_off_blog_url, '`' ) . '/(?:((?:' . $dirs . ')[^\"\')]+)|([^/\"\']+\.[^/\"\')]+))(?=[\"\')])`';
-	return preg_replace_callback( $regex, 'scossdl_off_rewriter', $content );
+	$dirs      = scossdl_off_additional_directories();
+	$regex     = '`(?<=[(\"\'])' . preg_quote( $ossdl_off_blog_url, '`' ) . '/(?:((?:' . $dirs . ')[^\"\')]+)|([^/\"\']+\.[^/\"\')]+))(?=[\"\')])`';
+	$rewritten = preg_replace_callback( $regex, 'scossdl_off_rewriter', $content );
+
+	// If the rewrite fails, serve the page unrewritten rather than empty.
+	if ( null === $rewritten ) {
+		if ( function_exists( 'wp_cache_debug' ) ) {
+			wp_cache_debug( 'scossdl_off_filter: CDN rewrite failed with PCRE error ' . preg_last_error() . '. Serving the page without CDN URLs.' );
+		}
+		return $content;
+	}
+
+	return $rewritten;
 }
 
 /**
