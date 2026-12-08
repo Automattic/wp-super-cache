@@ -2295,11 +2295,25 @@ function wp_cache_is_rejected( $uri ) {
 		return false;
 	}
 	foreach ( $cache_rejected_uri as $expr ) {
-		if ( $expr != '' && @preg_match( "~$expr~", $uri ) ) {
+		// An admin can save an invalid regular expression; it rejects nothing.
+		if ( '' !== $expr && @preg_match( '~' . wpsc_escape_tilde_delimiter( $expr ) . '~', $uri ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			return true;
 		}
 	}
 	return false;
+}
+
+/**
+ * Escapes each unescaped ~ in a rejected URL string, so that it can be put
+ * between ~ delimiters: a ~ in a path like /~bob/ would otherwise end the
+ * pattern early. A ~ that is already escaped is left alone.
+ *
+ * @param string $expr A rejected URL string, a regular expression without delimiters.
+ * @return string
+ */
+function wpsc_escape_tilde_delimiter( $expr ) {
+	// A ~ preceded by an even number of backslashes (none included) is not escaped.
+	return preg_replace( '/(?<!\\\\)((?:\\\\\\\\)*)~/', '$1\\~', $expr );
 }
 
 function wp_cache_mutex_init() {
