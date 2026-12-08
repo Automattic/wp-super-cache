@@ -31,6 +31,26 @@ class GetWpCacheKeyTest extends TestCase {
 		$_COOKIE = array();
 	}
 
+	protected function tearDown(): void {
+		unset( $GLOBALS['wpsc_unsanitized_request_uri'] );
+	}
+
+	/**
+	 * Phase 1 looks a page up before wp_cache_postload() runs esc_url_raw() on
+	 * the request URI, and the page is written after. Both have to use the same
+	 * key, or a URL that esc_url_raw() changes, like ?filter[color]=red, is
+	 * written but never served.
+	 */
+	public function test_key_is_the_same_before_and_after_the_uri_is_sanitized(): void {
+		$GLOBALS['wp_cache_request_uri']         = '/?filter[color]=red';
+		$GLOBALS['wpsc_unsanitized_request_uri'] = '/?filter[color]=red';
+		$lookup_key                              = get_wp_cache_key();
+
+		$GLOBALS['wp_cache_request_uri'] = '/?filter%5Bcolor%5D=red';
+
+		$this->assertSame( $lookup_key, get_wp_cache_key() );
+	}
+
 	/** With no URL argument the request-uri global is used. */
 	public function test_uses_request_uri_global_when_no_url(): void {
 		$key = get_wp_cache_key();

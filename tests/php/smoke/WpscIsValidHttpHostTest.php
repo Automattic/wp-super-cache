@@ -78,6 +78,12 @@ class WpscIsValidHttpHostTest extends TestCase {
 			'unclosed IPv6 bracket'         => array( '[::1' ),
 			'junk inside IPv6 bracket'      => array( '[::1#x]' ),
 			'empty'                         => array( '' ),
+			// The supercache folder has '..' stripped out, so these would land in
+			// the folder of the Host without the dots.
+			'two dots inside'               => array( 'ex..ample.com' ),
+			'two dots'                      => array( '..' ),
+			'one dot'                       => array( '.' ),
+			'leading dot'                   => array( '.example.com' ),
 		);
 	}
 

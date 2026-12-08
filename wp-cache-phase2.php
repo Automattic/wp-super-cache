@@ -34,7 +34,9 @@ function setup_blog_cache_dir() {
 function get_wp_cache_key( $url = false ) {
 	global $wp_cache_request_uri, $wp_cache_gzip_encoding, $WPSC_HTTP_HOST;
 	if ( ! $url ) {
-		$url = $wp_cache_request_uri;
+		// The URI as phase 1 looked the page up, before wp_cache_postload() ran
+		// esc_url_raw() on it.
+		$url = $GLOBALS['wpsc_unsanitized_request_uri'] ?? $wp_cache_request_uri;
 	}
 	$server_port = isset( $_SERVER['SERVER_PORT'] ) ? intval( $_SERVER['SERVER_PORT'] ) : 0;
 
@@ -1182,8 +1184,7 @@ function get_current_url_supercache_dir( $post_id = 0 ) {
 		$uri = $wp_cache_request_uri;
 	}
 
-	$uri      = wpsc_normalize_uri_case( $uri );
-	$uri      = wpsc_deep_replace( array( '..', '\\', 'index.php' ), preg_replace( '/[ <>\'\"\r\n\t\(\)]/', '', preg_replace( '/(\?.*)?(#.*)?$/', '', $uri ) ) );
+	$uri      = wpsc_clean_supercache_path( $uri );
 	$hostname = $WPSC_HTTP_HOST;
 	// Get hostname from wp options for wp-cron, wp-cli and similar requests.
 	// Lowercased because $WPSC_HTTP_HOST already is, and the two have to name the
@@ -2458,6 +2459,13 @@ function wp_cache_ob_callback( $buffer ) {
 	// All the things that can stop a page being cached
 	$cache_this_page = true;
 
+	// Snapshots from phase 1, so a plugin that rewrites REQUEST_URI doesn't count as a change.
+	$write_blocker = wpsc_cache_write_blocker(
+		(string) ( $GLOBALS['wpsc_raw_request_uri'] ?? '' ),
+		(string) ( $GLOBALS['wpsc_unsanitized_request_uri'] ?? '' ),
+		(string) $wp_cache_request_uri
+	);
+
 	if ( wpsc_is_fatal_error() ) {
 		wp_cache_debug( 'wp_cache_ob_callback: PHP Fatal error occurred. Not caching incomplete page.' );
 		$cache_this_page = false;
@@ -2489,6 +2497,9 @@ function wp_cache_ob_callback( $buffer ) {
 		$cache_this_page = false;
 	} elseif ( ! in_array( $script, (array) $cache_acceptable_files ) && wp_cache_is_rejected( $wp_cache_request_uri ) ) {
 		wp_cache_debug( 'URI rejected. Not Caching', 2 );
+		$cache_this_page = false;
+	} elseif ( '' !== $write_blocker ) {
+		wp_cache_debug( "Not caching: $write_blocker.", 2 );
 		$cache_this_page = false;
 	} elseif ( wp_cache_user_agent_is_rejected() ) {
 		wp_cache_debug( "USER AGENT ({$_SERVER[ 'HTTP_USER_AGENT' ]}) rejected. Not Caching", 4 );
@@ -4122,7 +4133,9 @@ function wpsc_uri_has_query( $uri ) {
  * Is a Host header safe to name a cache directory after?
  *
  * Accepts a hostname or a bracketed IPv6 literal, with an optional port from 1
- * to 65535 written without leading zeros.
+ * to 65535 written without leading zeros. A hostname may not start with a dot
+ * or contain "..": the cache directory has ".." stripped out, so ex..ample.com
+ * would share the directory of example.com.
  *
  * @param string $host The Host header, lowercased.
  * @return bool
@@ -4132,11 +4145,77 @@ function wpsc_is_valid_http_host( $host ) {
 		return false;
 	}
 
-	if ( ! preg_match( '/^(?:\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::([1-9][0-9]{0,4}))?$/iD', $host, $matches ) ) {
+	if ( ! preg_match( '/^(?:\[[0-9a-f:.]+\]|(?!.*\.\.)[a-z0-9_-][a-z0-9._-]*)(?::([1-9][0-9]{0,4}))?$/iD', $host, $matches ) ) {
 		return false;
 	}
 
 	return ! isset( $matches[1] ) || (int) $matches[1] <= 65535;
+}
+
+/**
+ * Turns a request URI into the path a supercache folder is named after.
+ *
+ * Drops the query and fragment, lowercases the path, and strips characters
+ * that are unsafe in a folder name.
+ *
+ * @param string $uri Request URI.
+ * @return string
+ */
+function wpsc_clean_supercache_path( $uri ) {
+	$uri = wpsc_normalize_uri_case( $uri );
+	return wpsc_deep_replace( array( '..', '\\', 'index.php' ), preg_replace( '/[ <>\'\"\r\n\t\(\)]/', '', preg_replace( '/(\?.*)?(#.*)?$/', '', $uri ) ) );
+}
+
+/**
+ * Says why this request must not write a cache file, if it must not.
+ *
+ * Cache files are found again by a normalized form of the request URI: the
+ * supercache folder cleans up the path, and the key is built from a sanitized
+ * URI. WordPress renders the request as it was sent. If the two differ, one
+ * request could write a file that is later served to visitors of a different
+ * URL, so only a URI already in its normalized form may write.
+ *
+ * Serving is not gated. A visitor on an odd URL who is served the canonical page
+ * gets what its canonical URL shows.
+ *
+ * @param string $raw_uri    Request URI as received, before tracking parameters are removed.
+ * @param string $uri        Request URI after tracking parameters are removed, before sanitizing.
+ * @param string $stored_uri Request URI that the cache key and folder are built from.
+ * @return string The rule that refuses the write ('fragment', 'index-php', 'sanitized' or 'path'), or '' if it may write.
+ */
+function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
+	// Removing tracking parameters drops a fragment, so look at the URI as received.
+	if ( false !== strpos( $raw_uri, '#' ) ) {
+		return 'fragment';
+	}
+
+	// The legacy key turns every /index.php into /, wherever it is in the URI.
+	if ( false !== strpos( $uri, '/index.php' ) ) {
+		return 'index-php';
+	}
+
+	// esc_url_raw() encodes [ and ] in the query (?filter[color]=red). PHP
+	// decodes both forms into the same $_GET, so that difference is allowed.
+	$query_start = strpos( $uri, '?' );
+	$comparable  = false === $query_start ? $uri : substr( $uri, 0, $query_start ) . str_replace( array( '[', ']' ), array( '%5B', '%5D' ), substr( $uri, $query_start ) );
+	if ( $comparable !== $stored_uri ) {
+		return 'sanitized';
+	}
+
+	// The folder is named after the cleaned-up path, then repeated slashes are
+	// collapsed and "." segments are resolved. Case is left out of the
+	// comparison: the folder is lowercased, and WordPress routes paths
+	// case-insensitively.
+	$path = preg_replace( '/\?.*$/s', '', $uri );
+	if (
+		false !== strpos( $path, '//' ) ||
+		preg_match( '#(^|/)\.(/|$)#', $path ) ||
+		wpsc_clean_supercache_path( $path ) !== wpsc_normalize_uri_case( $path )
+	) {
+		return 'path';
+	}
+
+	return '';
 }
 
 /**

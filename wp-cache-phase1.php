@@ -100,6 +100,7 @@ $wp_start_time = microtime();
 
 if ( isset( $_SERVER['REQUEST_URI'] ) ) { // Cache this in case any plugin modifies it and filter out tracking parameters.
 	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- none available before WordPress is loaded. Sanitized in wp_cache_postload().
+	$GLOBALS['wpsc_raw_request_uri'] = (string) $_SERVER['REQUEST_URI']; // phpcs:ignore
 	$wp_cache_request_uri = wpsc_remove_tracking_params_from_uri( $_SERVER['REQUEST_URI'] ); // phpcs:ignore
 
 	// $wp_cache_request_uri is expected to be a string. If running from wp-cli it will be null.
@@ -107,8 +108,13 @@ if ( isset( $_SERVER['REQUEST_URI'] ) ) { // Cache this in case any plugin modif
 		$wp_cache_request_uri = '';
 	}
 } else {
-	$wp_cache_request_uri = '';
+	$GLOBALS['wpsc_raw_request_uri'] = '';
+	$wp_cache_request_uri            = '';
 }
+// wp_cache_postload() sanitizes $wp_cache_request_uri in place. Keep the URI
+// the page is looked up by, so get_wp_cache_key() writes it under the same key
+// and wpsc_cache_write_blocker() can see what sanitizing changed.
+$GLOBALS['wpsc_unsanitized_request_uri'] = $wp_cache_request_uri;
 
 // don't cache in wp-admin
 if ( wpsc_is_backend() ) {
