@@ -103,6 +103,23 @@ if ( ! function_exists( 'wp_rand' ) ) {
 }
 
 /*
+ * wpsc_is_url_rejected() calls wp_parse_url(). WordPress's version only adds
+ * handling for protocol-relative URLs on old PHP, which the smoke tests don't use.
+ */
+if ( ! function_exists( 'wp_parse_url' ) ) {
+	/**
+	 * Parse a URL (test double for WordPress wp_parse_url()).
+	 *
+	 * @param string $url       URL to parse.
+	 * @param int    $component Optional PHP_URL_* component. Default -1, all parts.
+	 * @return mixed
+	 */
+	function wp_parse_url( $url, $component = -1 ) {
+		return parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- this is the stand-in for wp_parse_url().
+	}
+}
+
+/*
  * Load the procedural caching engine. Its functions become callable from tests.
  * require_once keeps test files that also require it (for self-documentation)
  * idempotent.

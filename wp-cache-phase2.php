@@ -2255,6 +2255,29 @@ function wpsc_is_rejected_cookie() {
 	return false;
 }
 
+/**
+ * Whether the rejected URL strings reject a full URL, such as a permalink.
+ *
+ * Checks the URL the same way a live request for it is checked: rules see the
+ * path and query string, not the scheme or host, so `^/my-account/` matches.
+ *
+ * @param string $url Full URL.
+ * @return bool True if the page must not be cached.
+ */
+function wpsc_is_url_rejected( $url ) {
+	$parts = wp_parse_url( $url );
+	if ( false === $parts ) {
+		return true; // Unparseable: don't cache.
+	}
+
+	$uri = isset( $parts['path'] ) ? $parts['path'] : '/';
+	if ( isset( $parts['query'] ) ) {
+		$uri .= '?' . $parts['query'];
+	}
+
+	return wp_cache_is_rejected( $uri );
+}
+
 function wp_cache_is_rejected( $uri ) {
 	global $cache_rejected_uri;
 
@@ -2466,6 +2489,30 @@ function wpsc_is_fatal_error() {
 	return false;
 }
 
+/**
+ * Run a page-buffer filter, keeping the page if a callback returns nothing usable.
+ *
+ * A callback that fails and returns null, false or '' would otherwise blank the
+ * page for every visitor.
+ *
+ * @param string $hook_name Filter hook name.
+ * @param string $buffer    The page.
+ * @return string The filtered page, or $buffer if the result was not a non-empty string.
+ */
+function wpsc_apply_buffer_filter( $hook_name, $buffer ) {
+	$filtered = apply_filters( $hook_name, $buffer );
+
+	if ( ! is_string( $filtered ) || '' === $filtered ) {
+		// Redirects, HEAD requests and 304s arrive empty; that's not a callback's fault.
+		if ( '' !== $buffer ) {
+			wp_cache_debug( "wpsc_apply_buffer_filter: a {$hook_name} callback returned an empty or non-string page. Ignoring it." );
+		}
+		return $buffer;
+	}
+
+	return $filtered;
+}
+
 function wp_cache_ob_callback( $buffer ) {
 	global $wp_cache_pages, $wp_query, $wp_super_cache_query, $cache_acceptable_files, $wp_cache_no_cache_for_get, $wp_cache_request_uri, $do_rebuild_list, $wpsc_file_mtimes, $wpsc_save_headers, $super_cache_enabled;
 	$script = basename( $_SERVER['PHP_SELF'] );
@@ -2489,7 +2536,7 @@ function wp_cache_ob_callback( $buffer ) {
 		wpsc_catch_http_status_code( http_response_code() );
 	}
 
-	$buffer = apply_filters( 'wp_cache_ob_callback_filter', $buffer );
+	$buffer = wpsc_apply_buffer_filter( 'wp_cache_ob_callback_filter', $buffer );
 
 	if ( defined( 'DONOTCACHEPAGE' ) ) {
 		wp_cache_debug( 'DONOTCACHEPAGE defined. Caching disabled.', 2 );
@@ -2856,7 +2903,7 @@ function wp_cache_get_ob( &$buffer ) {
 	}
 
 	$added_cache = 0;
-	$buffer      = apply_filters( 'wpsupercache_buffer', $buffer );
+	$buffer      = wpsc_apply_buffer_filter( 'wpsupercache_buffer', $buffer );
 	wp_cache_append_tag( $buffer );
 
 	/*
@@ -3710,18 +3757,22 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
 	}
 	$dir = get_current_url_supercache_dir( $post_id );
 	wp_cache_debug( "wp_cache_post_id_gc post_id: $post_id " . get_permalink( $post_id ) . " clearing cache in $dir.", 4 );
-	if ( $all ) {
+	if ( 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) === $post_id ) {
+		// The front page's directory is the site root, with every other cached
+		// page below it, so only its own files are cleared. Checked by post, not
+		// by path: domain mapping changes get_supercache_dir() but not $dir.
+		wpsc_rebuild_files( $dir );
+	} else {
 		prune_super_cache( $dir, true, true );
-		do_action( 'gc_cache', 'prune', $permalink );
-		@rmdir( $dir );
+	}
+	do_action( 'gc_cache', 'prune', $permalink );
+
+	if ( $all ) {
+		@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- may not be empty.
 		$supercache_home = get_supercache_dir();
 		wp_cache_debug( "wp_cache_post_id_gc clearing cache in {$supercache_home}page/." );
 		prune_super_cache( $supercache_home . 'page/', true );
 		do_action( 'gc_cache', 'prune', 'page/' );
-	} else {
-		wp_cache_debug( "wp_cache_post_id_gc clearing cached index files in $dir.", 4 );
-		prune_super_cache( $dir, true, true );
-		do_action( 'gc_cache', 'prune', $permalink );
 	}
 	return true;
 }
@@ -3733,7 +3784,7 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
  * is static. Multilingual plugins that put languages in directories have one of
  * each per language, such as /es/, and add them through the filter. See #1122.
  *
- * @since $$next-version$$
+ * @since 3.1.6
  *
  * @param int $post_id The post that changed.
  * @return array Absolute URLs.
@@ -3755,7 +3806,7 @@ function wpsc_post_change_home_urls( $post_id ) {
 	 * not the pages below it. URLs on another host or with a query string are
 	 * skipped.
 	 *
-	 * @since $$next-version$$
+	 * @since 3.1.6
 	 *
 	 * @param array $urls           Absolute URLs.
 	 * @param int   $post_id        The post that changed.
@@ -3773,7 +3824,7 @@ function wpsc_post_change_home_urls( $post_id ) {
  * Compared by host and path, not as strings, so an https URL still matches an
  * http home option.
  *
- * @since $$next-version$$
+ * @since 3.1.6
  *
  * @param mixed $url Absolute URL.
  * @return string|false Path with leading and trailing slashes, or false when the

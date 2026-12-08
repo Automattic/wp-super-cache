@@ -4,7 +4,7 @@ Tags: performance, caching, wp-cache, wp-super-cache, cache
 Requires at least: 6.8
 Requires PHP: 7.4
 Tested up to: 7.1
-Stable tag: 3.1.5
+Stable tag: 3.1.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -255,6 +255,15 @@ Your theme is probably responsive which means it resizes the page to suit whatev
 
 
 == Changelog ==
+### 3.1.6 - 2026-12-08
+* This is a security release and you should update as soon as possible.
+* Hosts with a port other than the site's own no longer share supercache files. A site served on a non-standard port (for example `localhost:8080`) should define `WPSC_SUPERCACHE_PORT` to keep using them; otherwise its pages are still cached and served by PHP.
+* Don't cache pages for unusual request URLs that WordPress and the cache would read differently. Sites using `/index.php/` permalinks are cached by PHP only.
+* Expert mode: update the rewrite rules on the settings page to pick up a new rule. PHP enforces it until then.
+* Recognize commenters by all of their comment cookies, not only the name.
+* Added WPML support: saving a translated post now clears that language's home page, so `/es/` no longer shows an outdated list of posts.
+* Added the `wpsc_post_change_home_urls` filter, so other multilingual plugins can do the same.
+
 ### 3.1.5 - 2026-11-02
 * Fix: requests with a malformed Host header are no longer cached or served from the cache, so they can no longer overwrite another page's cached copy.
 
@@ -278,10 +287,3 @@ Your theme is probably responsive which means it resizes the page to suit whatev
 * Fix: cache modern security headers, including Permissions-Policy, the Cross-Origin-Opener/Embedder/Resource-Policy family and the remaining CORS headers, so they are sent on cached responses.
 * Fix: honour quality values in the Accept header, so monitoring tools and browsers that list JSON below HTML are served the cached page instead of rebuilding it on every request.
 * Fix: hide debug HTML comments in REST and Ajax responses (#1021)
-
-### 3.1.1 - 2026-05-27
-- Security: harden supercache filename generation so request-derived data cannot escape the cache directory.
-- Fix: avoid a fatal error on PHP 8+ when closing an unopened file handle in supercache-only mode.
-- Fix: cast the blog ID in wp_cache_clear_cache() so non-integer callers no longer trigger a multisite-only function on single-site installs.
-- Fix: no longer append HTML debug comments to REST API, Ajax, JSON, WooCommerce API, and XML-RPC responses.
-- Fix: avoid a PHP warning when a comment has already been deleted before the cache-clear routine runs.
