@@ -1698,11 +1698,33 @@ echo "</pre>";
 }
 
 /**
+ * The directories of a page's other cached pages: its feed, embed and AMP
+ * pages, its numbered pages and its comment pages.
+ *
+ * Matched by name, not by deleting recursively, because a hierarchical page's
+ * children are cached below it. WordPress won't give a child page a slug like
+ * these.
+ *
+ * @param string $page_dir The page's cache directory, with a trailing slash.
+ * @return string[]
+ */
+function wpsc_page_subdirs( $page_dir ) {
+	$subdirs = array();
+	$names   = is_dir( $page_dir ) ? scandir( $page_dir ) : false;
+	foreach ( (array) $names as $name ) {
+		if ( preg_match( '/^(feed|embed|amp|\d+|comment-page-\d+)$/', $name ) && is_dir( $page_dir . $name ) ) {
+			$subdirs[] = $page_dir . $name;
+		}
+	}
+	return $subdirs;
+}
+
+/**
  * Clear the cached pages of a URL.
  *
  * @param string $url    The page's URL.
- * @param bool   $delete True to delete the pages, and the feed/ and embed/ pages
- *                       under them, for a page that won't be rebuilt. False to
+ * @param bool   $delete True to delete the pages, and the pages under them
+ *                       listed by wpsc_page_subdirs(), for a page that won't be rebuilt. False to
  *                       keep stale copies (.needs-rebuild) to serve while it is.
  * @return bool False if the URL can't be mapped to a cache directory.
  */
@@ -1718,11 +1740,15 @@ function wpsc_delete_url_cache( $url, $delete = false ) {
 	if ( $dir != '' ) {
 		$supercachedir = get_supercache_dir();
 		if ( $delete ) {
-			wpsc_delete_files( $supercachedir . $dir );
-			// By name, not recursively: a hierarchical page's children are cached below it.
-			foreach ( array( 'feed', 'embed' ) as $subdir ) {
-				wpsc_delete_files( trailingslashit( $supercachedir . $dir ) . $subdir );
+			$page_dir = trailingslashit( $supercachedir . $dir );
+			// At the site root these directories are the whole site's feed, date archives and so on.
+			if ( '' !== trim( $dir, '/' ) ) {
+				foreach ( wpsc_page_subdirs( $page_dir ) as $subdir ) {
+					wpsc_delete_files( $subdir );
+				}
 			}
+			// Last, so the directory is empty and can be removed.
+			wpsc_delete_files( $page_dir );
 		} else {
 			wpsc_rebuild_files( $supercachedir . $dir );
 		}
@@ -2052,6 +2078,7 @@ function wpsc_register_post_hooks() {
 	add_action( 'edit_user_profile_update', 'wp_cache_no_postid', 99 );
 	add_action( 'wp_update_nav_menu', 'wp_cache_clear_cache_on_menu' );
 	add_action( 'clean_post_cache', 'wp_cache_post_edit' );
+	add_action( 'pre_post_update', 'wpsc_remember_published_permalink', 10, 2 );
 	add_action( 'transition_post_status', 'wpsc_post_transition', 10, 3 );
 
 	// Cron hooks
@@ -3699,7 +3726,7 @@ function wpsc_delete_cats_tags( $post ) {
  * WordPress gives private and trashed posts a plain ?p= link, and adds
  * __trashed to a trashed post's slug, so neither leads to the cached pages.
  *
- * @param WP_Post $post The post, already in its new status.
+ * @param WP_Post $post The post, before or after it was withdrawn.
  * @return string|false The URL, or false if the post has no slug.
  */
 function wpsc_get_published_permalink( $post ) {
@@ -3707,7 +3734,8 @@ function wpsc_get_published_permalink( $post ) {
 	$published->post_status = 'publish';
 	$published->filter      = 'raw'; // So get_post() uses this copy rather than reloading the post.
 
-	if ( 'trash' === $post->post_status ) {
+	// Trashing renames the slug before the post's status changes, so check the slug.
+	if ( preg_match( '/__trashed$/', $post->post_name ) ) {
 		$desired_slug         = get_post_meta( $post->ID, '_wp_desired_post_slug', true );
 		$published->post_name = $desired_slug ? $desired_slug : preg_replace( '/__trashed$/', '', $post->post_name );
 	}
@@ -3718,6 +3746,38 @@ function wpsc_get_published_permalink( $post ) {
 	}
 
 	return get_permalink( $published );
+}
+
+/**
+ * Whether a status change takes a post away from the people who could see it:
+ * a published post that isn't published any more, or a private post that isn't private.
+ *
+ * @param string $new_status The post's new status.
+ * @param string $old_status The post's old status.
+ * @return bool
+ */
+function wpsc_is_withdrawn( $new_status, $old_status ) {
+	return ( 'publish' === $old_status || 'private' === $old_status ) && $new_status !== $old_status && 'publish' !== $new_status;
+}
+
+/**
+ * Remember where a post's pages are cached before an update withdraws it.
+ *
+ * The same update can change the slug, and by the time wpsc_post_transition()
+ * runs the post has its new slug, but the pages are still cached under the old one.
+ *
+ * @param int   $post_id The post.
+ * @param array $data    The post's new fields.
+ */
+function wpsc_remember_published_permalink( $post_id, $data ) {
+	global $wpsc_withdrawn_permalinks;
+
+	$post = get_post( $post_id );
+	if ( ! $post || ! wpsc_is_withdrawn( $data['post_status'], $post->post_status ) ) {
+		return;
+	}
+
+	$wpsc_withdrawn_permalinks[ $post_id ] = wpsc_get_published_permalink( $post );
 }
 
 function wpsc_post_transition( $new_status, $old_status, $post ) {
@@ -3732,18 +3792,33 @@ function wpsc_post_transition( $new_status, $old_status, $post ) {
 		return;
 	}
 
-	if ( ( $old_status === 'private' || $old_status === 'publish' ) && $new_status !== 'publish' ) { // post unpublished
-		$post_url = wpsc_get_published_permalink( $post );
-		wp_cache_post_edit( $post->ID );
-	} elseif ( $old_status !== 'publish' && $new_status === 'publish' ) { // post published
+	if ( $old_status !== 'publish' && $new_status === 'publish' ) { // post published
 		wp_cache_post_edit( $post->ID );
 		return;
 	}
 
-	if ( ! empty( $post_url ) ) {
-		wp_cache_debug( 'wpsc_post_transition: deleting cache of post: ' . $post_url );
-		// Nothing rebuilds a withdrawn post, so a .needs-rebuild copy would only sit on disk.
-		wpsc_delete_url_cache( $post_url, true );
+	if ( ! wpsc_is_withdrawn( $new_status, $old_status ) ) {
+		return;
+	}
+
+	global $wpsc_withdrawn_permalinks;
+	if ( ! empty( $wpsc_withdrawn_permalinks[ $post->ID ] ) ) {
+		$post_url = $wpsc_withdrawn_permalinks[ $post->ID ];
+		unset( $wpsc_withdrawn_permalinks[ $post->ID ] );
+	} else {
+		$post_url = wpsc_get_published_permalink( $post ); // Not saved through wp_insert_post().
+	}
+
+	wp_cache_post_edit( $post->ID );
+	if ( empty( $post_url ) ) {
+		return;
+	}
+
+	wp_cache_debug( 'wpsc_post_transition: deleting cache of post: ' . $post_url );
+	// Nothing rebuilds a withdrawn post, so a .needs-rebuild copy would only sit on disk.
+	wpsc_delete_url_cache( $post_url, true );
+	// Logged-out visitors never saw a private post, so it isn't on their cached archives.
+	if ( 'publish' === $old_status ) {
 		wpsc_delete_post_archives( $post, true );
 	}
 }

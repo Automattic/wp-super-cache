@@ -54,6 +54,9 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		if ( ! has_action( 'transition_post_status', 'wpsc_post_transition' ) ) {
 			add_action( 'transition_post_status', 'wpsc_post_transition', 10, 3 );
 		}
+		if ( ! has_action( 'pre_post_update', 'wpsc_remember_published_permalink' ) ) {
+			add_action( 'pre_post_update', 'wpsc_remember_published_permalink', 10, 2 );
+		}
 	}
 
 	public function tear_down() {
@@ -117,7 +120,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A published post's cached page, its compressed copy, and its feed and embed pages.
+	 * A published post's cached page, its compressed copy, and the other pages
+	 * cached under it: feed, embed, AMP, a second page and a comment page.
 	 *
 	 * @return array{0:int,1:string} Post ID and the post's cache directory.
 	 */
@@ -130,7 +134,15 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		);
 		$dir     = $this->cache_files(
 			get_permalink( $post_id ),
-			array( 'index-https.html', 'index-https.html.gz', 'feed/index.html', 'embed/index-https.html' )
+			array(
+				'index-https.html',
+				'index-https.html.gz',
+				'feed/index.html',
+				'embed/index-https.html',
+				'amp/index-https.html',
+				'2/index-https.html',
+				'comment-page-2/index-https.html',
+			)
 		);
 
 		return array( $post_id, $dir );
@@ -154,6 +166,7 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array(), $this->files_under( $dir ) );
+		$this->assertDirectoryDoesNotExist( $dir );
 	}
 
 	/**
@@ -176,6 +189,99 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		wp_trash_post( $post_id );
 
 		$this->assertSame( array(), $this->files_under( $dir ) );
+		$this->assertDirectoryDoesNotExist( $dir );
+	}
+
+	/** The pages are cached under the old slug, so changing it in the same save must not hide them. */
+	public function test_withdrawing_a_post_and_changing_its_slug_deletes_the_old_pages() {
+		list( $post_id, $dir ) = $this->cached_post();
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'draft',
+				'post_name'   => 'renamed-post',
+			)
+		);
+
+		$this->assertSame( array(), $this->files_under( $dir ) );
+	}
+
+	/**
+	 * A private post's cached category archive, and the post itself.
+	 *
+	 * @return array{0:int,1:string} Post ID and the archive's cache directory.
+	 */
+	private function private_post_with_cached_archive() {
+		$term_id = self::factory()->category->create( array( 'slug' => 'private-news' ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_name'     => 'private-post',
+				'post_status'   => 'private',
+				'post_category' => array( $term_id ),
+			)
+		);
+		$archive = $this->cache_files( get_term_link( $term_id, 'category' ), array( 'index-https.html' ) );
+
+		return array( $post_id, $archive );
+	}
+
+	/**
+	 * Logged-out visitors never see a private post, so it isn't on their cached
+	 * archives. Withdrawing it deletes its own pages and leaves the archives cached.
+	 */
+	public function test_withdrawing_a_private_post_keeps_its_category_archive() {
+		list( $post_id, $archive ) = $this->private_post_with_cached_archive();
+		$dir                       = $this->cache_files( get_permalink( $post_id ), array( 'index-https.html' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame( array(), $this->files_under( $dir ) );
+		$this->assertSame( array( 'index-https.html' ), $this->files_under( $archive ) );
+	}
+
+	/** Saving a private post isn't a withdrawal, and must not delete the archives it's filed under. */
+	public function test_saving_a_private_post_keeps_its_category_archive() {
+		list( $post_id, $archive ) = $this->private_post_with_cached_archive();
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited.',
+			)
+		);
+
+		$this->assertSame( array( 'index-https.html' ), $this->files_under( $archive ) );
+	}
+
+	/**
+	 * The front page is cached at the site root, where feed/, numbered and
+	 * other directories belong to the whole site, not to the page.
+	 */
+	public function test_withdrawing_the_front_page_keeps_the_site_feed() {
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page_id );
+		$root = $this->cache_files( home_url( '/' ), array( 'index-https.html', 'feed/index.html', '2024/index-https.html' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $page_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame( array( '2024/index-https.html', 'feed/index.html' ), $this->files_under( $root ) );
 	}
 
 	/** The category archive the withdrawn post was listed on is deleted, not kept as a stale copy. */
