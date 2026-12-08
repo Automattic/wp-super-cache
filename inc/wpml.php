@@ -24,7 +24,7 @@
  * WPML puts the default language in a directory. When it doesn't,
  * wpml_permalink returns the root, which is already on the list.
  *
- * @since $$next-version$$
+ * @since 3.1.6
  *
  * @param array $urls           Absolute URLs to clear.
  * @param int   $post_id        The post that changed.
