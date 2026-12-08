@@ -1,0 +1,4 @@
+Significance: patch
+Type: fixed
+
+Rejected URL strings: escape a ~ in the string, so a rule like /~bob/ works instead of being skipped.
