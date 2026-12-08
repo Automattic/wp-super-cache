@@ -2,10 +2,10 @@
 /**
  * WordPress test-suite configuration for the integration tier.
  *
- * Loaded by wp-phpunit when WP_PHPUNIT__TESTS_CONFIG points here (set by the
- * `make test-integration` target). Database settings come from the environment
- * so this works against the wp-env database; the fallbacks are the wp-env
- * defaults for a developer running it directly.
+ * Loaded by wp-phpunit when WP_PHPUNIT__TESTS_CONFIG points here, for running
+ * the integration suite outside wp-env. `make test-integration` doesn't use it:
+ * wp-env sets WP_TESTS_DIR to its own test library, which has its own config.
+ * Database settings come from the environment variables below.
  *
  * WARNING: the WordPress test suite installs and DROPS tables using $table_prefix
  * on DB_NAME. It is pointed at a throwaway test database with a dedicated prefix
