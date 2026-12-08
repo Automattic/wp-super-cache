@@ -22,5 +22,13 @@ wp rewrite structure '/%year%/%monthnum%/%postname%/'\
 	--allow-root \
 	--path=/var/www/html
 
+# The site lives on localhost:$SUPER_CACHE_E2E_PORT, and a Host with a port only
+# uses supercache files when it is the port the site names.
+wp config set WPSC_SUPERCACHE_PORT "$SUPER_CACHE_E2E_PORT" \
+	--raw \
+	--type=constant \
+	--allow-root \
+	--path=/var/www/html
+
 # Start Apache.
 apache2-foreground

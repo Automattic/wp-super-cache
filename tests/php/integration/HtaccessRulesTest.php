@@ -61,6 +61,8 @@ class HtaccessRulesTest extends WP_UnitTestCase {
 
 		$this->assertContains( 'RewriteCond %{REQUEST_METHOD} !POST', $cond );
 		$this->assertContains( 'RewriteCond %{QUERY_STRING} ^$', $cond );
+		// The folder is read by %{SERVER_NAME}, which has no port, so a Host with one would share it.
+		$this->assertContains( 'RewriteCond %{HTTP_HOST} !:', $cond );
 		$this->assertContains( 'RewriteCond %{REQUEST_URI} !^.*[^/]$', $cond );
 		$this->assertContains( 'RewriteCond %{REQUEST_URI} !^.*//.*$', $cond );
 

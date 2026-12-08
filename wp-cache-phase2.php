@@ -129,6 +129,59 @@ function wp_super_cache_init() {
 	return compact( 'key', 'cache_filename', 'meta_file', 'cache_file', 'meta_pathname' );
 }
 
+/**
+ * Whether this Host may read and write supercache files.
+ *
+ * Supercache folders are named after the Host with everything from the first
+ * colon cut off, and mod_rewrite reads them by %{SERVER_NAME}, which has no
+ * port either. A Host with a port would share the folder of the Host without
+ * one. The home URL can't settle which port is the real one, because the sites
+ * that are hurt are the ones that build it from the Host. So a Host with a port,
+ * or an IPv6 literal, uses only wp-cache files, whose key keeps the whole Host.
+ *
+ * A site served on a port can name it in WPSC_SUPERCACHE_PORT. Only a Host with
+ * exactly that port then uses supercache files. A Host without a port is left
+ * out, because it names the same folder.
+ *
+ * @param string   $host Host header, lowercased.
+ * @param int|null $port The one port that uses supercache files, 0 for none. Null reads WPSC_SUPERCACHE_PORT.
+ * @return bool
+ */
+function wpsc_host_may_use_supercache( $host, $port = null ) {
+	if ( null === $port ) {
+		$port = wpsc_supercache_port();
+	}
+
+	if ( $port > 0 ) {
+		return 1 === preg_match( '/^[^:\[]+:' . $port . '$/D', $host );
+	}
+
+	return false === strpos( $host, ':' );
+}
+
+/**
+ * The port named in WPSC_SUPERCACHE_PORT.
+ *
+ * @return int The port, or 0 if none or not a valid port.
+ */
+function wpsc_supercache_port() {
+	if ( ! defined( 'WPSC_SUPERCACHE_PORT' ) ) {
+		return 0;
+	}
+
+	$port = filter_var(
+		WPSC_SUPERCACHE_PORT,
+		FILTER_VALIDATE_INT,
+		array(
+			'options' => array(
+				'min_range' => 1,
+				'max_range' => 65535,
+			),
+		)
+	);
+	return false === $port ? 0 : $port;
+}
+
 function wp_cache_serve_cache_file() {
 	global $key, $blogcacheid, $wp_cache_request_uri, $file_prefix, $blog_cache_dir, $meta_file, $cache_file, $cache_filename, $meta_pathname, $wp_cache_gzip_encoding, $meta;
 	global $cache_compression, $wp_cache_slash_check, $wp_supercache_304, $wp_cache_home_path, $wp_cache_no_cache_for_get;
@@ -200,6 +253,9 @@ function wp_cache_serve_cache_file() {
 			return false;
 		} elseif ( wpsc_is_get_query() ) {
 			wp_cache_debug( 'GET array not empty. Cannot serve a supercache file. ' . wpsc_dump_get_request() );
+			return false;
+		} elseif ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
+			wp_cache_debug( 'Host has a port. Cannot serve a supercache file.' );
 			return false;
 		} elseif ( wp_cache_get_cookies_values() != '' ) {
 			wp_cache_debug( 'Cookies found. Cannot serve a supercache file. ' . wp_cache_get_cookies_values() );
@@ -2660,6 +2716,9 @@ function wp_cache_get_ob( &$buffer ) {
 	$supercachedir = $cache_path . 'supercache/' . preg_replace( '/:.*$/', '', $home_url['host'] );
 	if ( wpsc_is_get_query() || isset( $wp_super_cache_query['is_feed'] ) || ( $super_cache_enabled == true && is_dir( substr( $supercachedir, 0, -1 ) . '.disabled' ) ) ) {
 		wp_cache_debug( 'Supercache disabled: GET or feed detected or disabled by config.', 2 );
+		$super_cache_enabled = false;
+	} elseif ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
+		wp_cache_debug( 'Supercache disabled: Host has a port.', 2 );
 		$super_cache_enabled = false;
 	}
 
