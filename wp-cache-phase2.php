@@ -2786,7 +2786,7 @@ function wp_cache_get_ob( &$buffer ) {
 	$home_url = parse_url( trailingslashit( get_bloginfo( 'url' ) ) );
 
 	$dir                = get_current_url_supercache_dir();
-	$supercachedir      =$cache_path . 'supercache/' . preg_replace( '/:.*$/', '', $home_url['host'] );
+	$supercachedir      = $cache_path . 'supercache/' . preg_replace( '/:.*$/', '', $home_url['host'] );
 	$supercache_blocker = wpsc_supercache_blocker();
 	if ( wpsc_is_get_query() || isset( $wp_super_cache_query['is_feed'] ) || ( $super_cache_enabled == true && is_dir( substr( $supercachedir, 0, -1 ) . '.disabled' ) ) ) {
 		wp_cache_debug( 'Supercache disabled: GET or feed detected or disabled by config.', 2 );
