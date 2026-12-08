@@ -249,18 +249,16 @@ function wp_cache_serve_cache_file() {
 		global $wpsc_save_headers;
 		global $cache_max_time;
 		// last chance, check if a supercache file exists. Just in case .htaccess rules don't work on this host
-		$file = get_current_url_supercache_dir() . supercache_filename();
+		$file               = get_current_url_supercache_dir() . supercache_filename();
+		$supercache_blocker = wpsc_supercache_blocker();
 		if ( false == file_exists( $file ) ) {
 			wp_cache_debug( "No Super Cache file found for current URL: $file" );
 			return false;
 		} elseif ( wpsc_is_get_query() ) {
 			wp_cache_debug( 'GET array not empty. Cannot serve a supercache file. ' . wpsc_dump_get_request() );
 			return false;
-		} elseif ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
-			wp_cache_debug( 'Host has a port. Cannot serve a supercache file.' );
-			return false;
-		} elseif ( ! wpsc_uri_may_use_supercache( (string) ( $GLOBALS['wpsc_unsanitized_request_uri'] ?? '' ) ) ) {
-			wp_cache_debug( 'URI has /index.php. Cannot serve a supercache file.' );
+		} elseif ( '' !== $supercache_blocker ) {
+			wp_cache_debug( "$supercache_blocker. Cannot serve a supercache file." );
 			return false;
 		} elseif ( wp_cache_get_cookies_values() != '' ) {
 			wp_cache_debug( 'Cookies found. Cannot serve a supercache file. ' . wp_cache_get_cookies_values() );
@@ -2787,16 +2785,14 @@ function wp_cache_get_ob( &$buffer ) {
 
 	$home_url = parse_url( trailingslashit( get_bloginfo( 'url' ) ) );
 
-	$dir           = get_current_url_supercache_dir();
-	$supercachedir = $cache_path . 'supercache/' . preg_replace( '/:.*$/', '', $home_url['host'] );
+	$dir                = get_current_url_supercache_dir();
+	$supercachedir      =$cache_path . 'supercache/' . preg_replace( '/:.*$/', '', $home_url['host'] );
+	$supercache_blocker = wpsc_supercache_blocker();
 	if ( wpsc_is_get_query() || isset( $wp_super_cache_query['is_feed'] ) || ( $super_cache_enabled == true && is_dir( substr( $supercachedir, 0, -1 ) . '.disabled' ) ) ) {
 		wp_cache_debug( 'Supercache disabled: GET or feed detected or disabled by config.', 2 );
 		$super_cache_enabled = false;
-	} elseif ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
-		wp_cache_debug( 'Supercache disabled: Host has a port.', 2 );
-		$super_cache_enabled = false;
-	} elseif ( ! wpsc_uri_may_use_supercache( (string) ( $GLOBALS['wpsc_unsanitized_request_uri'] ?? '' ) ) ) {
-		wp_cache_debug( 'Supercache disabled: URI has /index.php.', 2 );
+	} elseif ( '' !== $supercache_blocker ) {
+		wp_cache_debug( "Supercache disabled: $supercache_blocker.", 2 );
 		$super_cache_enabled = false;
 	}
 
@@ -4278,7 +4274,7 @@ function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
 	if (
 		false !== strpos( $path, '//' ) ||
 		preg_match( '#(^|/)\.(/|$)#', $path ) ||
-		( wpsc_uri_may_use_supercache( $uri ) && wpsc_clean_supercache_path( $path ) !== wpsc_normalize_uri_case( $path ) )
+		( wpsc_uri_may_use_supercache( $path ) && wpsc_clean_supercache_path( $path ) !== wpsc_normalize_uri_case( $path ) )
 	) {
 		return 'path';
 	}
@@ -4299,6 +4295,23 @@ function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
  */
 function wpsc_uri_may_use_supercache( $uri ) {
 	return false === stripos( preg_replace( '/\?.*$/s', '', $uri ), '/index.php' );
+}
+
+/**
+ * Says why this request may not read or write supercache files, if it may not.
+ *
+ * Such a request still uses legacy files, whose key has the whole Host and URI.
+ *
+ * @return string The reason, or '' if it may.
+ */
+function wpsc_supercache_blocker() {
+	if ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
+		return 'Host has a port';
+	}
+	if ( ! wpsc_uri_may_use_supercache( (string) ( $GLOBALS['wpsc_unsanitized_request_uri'] ?? '' ) ) ) {
+		return 'URI has /index.php';
+	}
+	return '';
 }
 
 /**
