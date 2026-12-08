@@ -4271,7 +4271,9 @@ function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
 	// The folder is named after the cleaned-up path, then repeated slashes are
 	// collapsed and "." segments are resolved. Case is left out of the
 	// comparison: the folder is lowercased, and WordPress routes paths
-	// case-insensitively. A URI that can't use supercache has no folder to check.
+	// case-insensitively. A URI that can't use supercache never writes a
+	// supercache file, so its folder name can't collide; its legacy meta file
+	// still goes in that folder, so purging the clean path clears it too.
 	$path = preg_replace( '/\?.*$/s', '', $uri );
 	if (
 		false !== strpos( $path, '//' ) ||
@@ -4289,13 +4291,14 @@ function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
  *
  * The supercache folder drops "index.php", so /index.php/foo/ would share the
  * folder of /foo/. Those URIs, as on sites with /index.php/ permalinks, use
- * only legacy files, whose key has the whole URI.
+ * only legacy files, whose key has the whole URI. Only the path names the
+ * folder, and the folder is lowercased before "index.php" is dropped.
  *
  * @param string $uri Request URI.
  * @return bool
  */
 function wpsc_uri_may_use_supercache( $uri ) {
-	return false === strpos( $uri, '/index.php' );
+	return false === stripos( preg_replace( '/\?.*$/s', '', $uri ), '/index.php' );
 }
 
 /**

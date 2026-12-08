@@ -57,7 +57,11 @@ class WpscCacheWriteBlockerTest extends TestCase {
 	public function test_index_php_uris_may_not_use_supercache(): void {
 		$this->assertFalse( wpsc_uri_may_use_supercache( '/index.php/foo/' ) );
 		$this->assertFalse( wpsc_uri_may_use_supercache( '/index.php' ) );
+		// The folder is lowercased before "index.php" is dropped.
+		$this->assertFalse( wpsc_uri_may_use_supercache( '/Index.php/foo/' ) );
 		$this->assertTrue( wpsc_uri_may_use_supercache( '/foo/' ) );
+		// Only the path names the folder.
+		$this->assertTrue( wpsc_uri_may_use_supercache( '/foo/?r=/index.php' ) );
 	}
 
 	/**
@@ -91,6 +95,8 @@ class WpscCacheWriteBlockerTest extends TestCase {
 			'fragment in the path'      => array( '/#/feed/', '/#/feed/', '/#/feed/', 'fragment' ),
 			// The supercache folder drops "index.php" that doesn't follow a slash too.
 			'index.php inside a slug'   => array( '/fooindex.php/', '/fooindex.php/', '/fooindex.php/', 'path' ),
+			// /index.php in the query doesn't change the folder, so the path is still checked.
+			'index.php only in a query' => array( '/foo()/?r=/index.php', '/foo()/?r=/index.php', '/foo()/?r=/index.php', 'path' ),
 			// esc_url_raw() removed the newline, so the key is the one for ?feed=rss2.
 			'URI changed by sanitizing' => array( "/?feed\n=rss2", "/?feed\n=rss2", '/?feed=rss2', 'sanitized' ),
 			// Only query brackets are known to render the same page when encoded.
