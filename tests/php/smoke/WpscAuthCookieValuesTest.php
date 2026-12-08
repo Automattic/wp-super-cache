@@ -12,9 +12,9 @@ use PHPUnit\Framework\TestCase;
 /**
  * The smoke tier runs without WordPress, so COOKIEHASH and LOGGED_IN_COOKIE are
  * undefined and the function falls back to matching the `wordpress_logged_in_`,
- * `wp-postpass_` and `comment_author_` prefixes. These tests deliberately do not
- * define those constants: they are process-wide, and defining one here would
- * change the regex for every other test in the run.
+ * `wp-postpass_` and `comment_author_` prefixes. A test that needs one of those
+ * constants defines it under @runInSeparateProcess: they are process-wide, and
+ * defining one in the shared process would change the regex for every later test.
  *
  * @covers ::wpsc_get_auth_cookie_values
  */
@@ -110,6 +110,37 @@ class WpscAuthCookieValuesTest extends TestCase {
 			'wp-postpass_abc123'         => 'hashed-password',
 		);
 		$this->assertSame( 'hashed-password,', wpsc_get_auth_cookie_values( $cookies ) );
+	}
+
+	/**
+	 * A commenter who left the name blank holds only the email or URL cookie.
+	 * The comment form is pre-filled from it, so that page must not get the
+	 * anonymous key, or the commenter's details are served to everyone.
+	 *
+	 * Runs in its own process because it defines COOKIEHASH, as WordPress
+	 * always does; without it the prefix match hides the bug.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @dataProvider provide_commenter_detail_cookies
+	 *
+	 * @param string $name Cookie name, without the hash.
+	 */
+	public function test_commenter_detail_cookie_is_not_anonymous( string $name ): void {
+		define( 'COOKIEHASH', 'abc123' );
+		$this->assertSame( 'a@example.com,', wpsc_get_auth_cookie_values( array( $name . 'abc123' => 'a@example.com' ) ) );
+	}
+
+	/**
+	 * The cookies WordPress sets for a commenter besides the name.
+	 *
+	 * @return array<string,array{string}>
+	 */
+	public function provide_commenter_detail_cookies(): array {
+		return array(
+			'email' => array( 'comment_author_email_' ),
+			'url'   => array( 'comment_author_url_' ),
+		);
 	}
 
 	/** An empty cookie array is anonymous. */
