@@ -77,6 +77,8 @@ describe( 'a request with /index.php in its path, when index.php is not rejected
 	test( 'does not change the page at the path without it', async () => {
 		const other = await loadPage( '/index.php/search/x()/' );
 		expect( other ).toContain( 'x()' );
+		// It was cached, so the check below means something.
+		expect( await loadPage( '/index.php/search/x()/' ) ).toBe( other );
 
 		expect( await loadPage( '/search/x/' ) ).not.toContain( 'x()' );
 	} );
