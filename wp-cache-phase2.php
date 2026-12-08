@@ -2489,7 +2489,10 @@ function wpsc_apply_buffer_filter( $hook_name, $buffer ) {
 	$filtered = apply_filters( $hook_name, $buffer );
 
 	if ( ! is_string( $filtered ) || '' === $filtered ) {
-		wp_cache_debug( "wpsc_apply_buffer_filter: a {$hook_name} callback returned an empty or non-string page. Ignoring it." );
+		// Redirects, HEAD requests and 304s arrive empty; that's not a callback's fault.
+		if ( '' !== $buffer ) {
+			wp_cache_debug( "wpsc_apply_buffer_filter: a {$hook_name} callback returned an empty or non-string page. Ignoring it." );
+		}
 		return $buffer;
 	}
 

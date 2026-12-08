@@ -219,8 +219,15 @@ function scossdl_off_filter( $content ) {
 	$regex     = '`(?<=[(\"\'])' . preg_quote( $ossdl_off_blog_url, '`' ) . '/(?:((?:' . $dirs . ')[^\"\')]+)|([^/\"\']+\.[^/\"\')]+))(?=[\"\')])`';
 	$rewritten = preg_replace_callback( $regex, 'scossdl_off_rewriter', $content );
 
-	// On a PCRE error (backtrack limit on long dot-separated text), serve the page unrewritten.
-	return null === $rewritten ? $content : $rewritten;
+	// If the rewrite fails, serve the page unrewritten rather than empty.
+	if ( null === $rewritten ) {
+		if ( function_exists( 'wp_cache_debug' ) ) {
+			wp_cache_debug( 'scossdl_off_filter: CDN rewrite failed with PCRE error ' . preg_last_error() . '. Serving the page without CDN URLs.' );
+		}
+		return $content;
+	}
+
+	return $rewritten;
 }
 
 /**

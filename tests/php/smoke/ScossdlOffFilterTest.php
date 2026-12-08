@@ -2,10 +2,8 @@
 /**
  * Smoke tests for scossdl_off_filter(), the CDN URL rewriter.
  *
- * A long run of dot-separated text after the site URL, with no closing quote or
- * parenthesis, exhausts PCRE's backtrack limit. preg_replace_callback() then
- * returns null, and that null became the page: visitors got an empty response
- * until the text was removed.
+ * If the rewrite fails, the page must still be served as it was, without CDN
+ * URLs, never as an empty response.
  *
  * @package automattic/wp-super-cache
  */
