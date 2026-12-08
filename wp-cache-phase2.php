@@ -41,10 +41,10 @@ function get_wp_cache_key( $url = false ) {
 	$server_port = isset( $_SERVER['SERVER_PORT'] ) ? intval( $_SERVER['SERVER_PORT'] ) : 0;
 
 	$url = preg_replace( '/#.*$/', '', $url );
-	// "gzip" and a cookie md5 follow the URI directly, so a URI ending in either
-	// could get another request's key. A request URI can't hold a newline, so it
-	// keeps them apart; a URI already ending in one gets another, so it can't
-	// pass for one of those keys.
+	// Nothing separates the URI from the gzip marker or cookie hash after it, so
+	// an ambiguous URI is made to end in a newline, which a real request URI
+	// can't contain. A URI already ending in a newline gets another, so it can't
+	// produce one of those keys.
 	if ( ( empty( $wp_cache_gzip_encoding ) && str_ends_with( $url, 'gzip' ) ) || preg_match( '/[0-9a-f]{32}$/', $url ) || str_ends_with( $url, "\n" ) ) {
 		$url .= "\n";
 	}
