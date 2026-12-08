@@ -2267,10 +2267,10 @@ function wpsc_is_rejected_cookie() {
 function wpsc_is_url_rejected( $url ) {
 	$parts = wp_parse_url( $url );
 	if ( false === $parts ) {
-		return wp_cache_is_rejected( '' ); // Unparseable: don't cache.
+		return true; // Unparseable: don't cache.
 	}
 
-	$uri = isset( $parts['path'] ) && '' !== $parts['path'] ? $parts['path'] : '/';
+	$uri = isset( $parts['path'] ) ? $parts['path'] : '/';
 	if ( isset( $parts['query'] ) ) {
 		$uri .= '?' . $parts['query'];
 	}
