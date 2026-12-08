@@ -1138,7 +1138,46 @@ function wpsc_supercache_dir_for_url( $url ) {
 	return get_supercache_dir() . wpsc_normalize_uri_case( $path );
 }
 
-function get_current_url_supercache_dir( $post_id = 0 ) {
+/**
+ * The site's home host, lowercased the way $WPSC_HTTP_HOST is, so the two name the same directory.
+ *
+ * @return string
+ */
+function wpsc_get_home_host() {
+	$hostname = (string) parse_url( get_option( 'home' ), PHP_URL_HOST ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- also runs before wp_parse_url() is loaded.
+	return function_exists( 'mb_strtolower' ) ? mb_strtolower( $hostname ) : strtolower( $hostname );
+}
+
+/**
+ * The supercache directories to clear when a post changes.
+ *
+ * Visitors' pages are cached under the host they asked for, normally the home
+ * host, but the request changing the post may have come in on another one (www
+ * vs the bare domain, an admin domain, the cron loopback to site_url()). Both
+ * are cleared.
+ *
+ * @param int $post_id The post.
+ * @return string[] One directory, or two when the request host isn't the home host.
+ */
+function wpsc_get_post_supercache_dirs( $post_id ) {
+	return array_values(
+		array_unique(
+			array(
+				get_current_url_supercache_dir( $post_id ),
+				get_current_url_supercache_dir( $post_id, wpsc_get_home_host() ),
+			)
+		)
+	);
+}
+
+/**
+ * The supercache directory for the current request, or for a post.
+ *
+ * @param int    $post_id  0 for the current request, or a post ID.
+ * @param string $hostname Host to use instead of the request's. Default: the request's.
+ * @return string Directory, with a trailing slash.
+ */
+function get_current_url_supercache_dir( $post_id = 0, $hostname = '' ) {
 	global $cached_direct_pages, $cache_path, $wp_cache_request_uri, $WPSC_HTTP_HOST, $wp_cache_home_path;
 	global $cache_enabled, $super_cache_enabled;
 	static $saved_supercache_dir = array();
@@ -1146,8 +1185,10 @@ function get_current_url_supercache_dir( $post_id = 0 ) {
 	// Normalised once so the branch test below and the too-long guard agree on what zero is.
 	$post_id = (int) $post_id;
 
-	if ( isset( $saved_supercache_dir[ $post_id ] ) ) {
-		return $saved_supercache_dir[ $post_id ];
+	// Keyed by the post ID alone when the request's host is used, as it always was.
+	$saved_key = '' === $hostname ? $post_id : $post_id . '@' . $hostname;
+	if ( isset( $saved_supercache_dir[ $saved_key ] ) ) {
+		return $saved_supercache_dir[ $saved_key ];
 	}
 
 	$DONOTREMEMBER = 0;
@@ -1184,14 +1225,13 @@ function get_current_url_supercache_dir( $post_id = 0 ) {
 		$uri = $wp_cache_request_uri;
 	}
 
-	$uri      = wpsc_clean_supercache_path( $uri );
-	$hostname = $WPSC_HTTP_HOST;
-	// Get hostname from wp options for wp-cron, wp-cli and similar requests.
-	// Lowercased because $WPSC_HTTP_HOST already is, and the two have to name the
-	// same directory. See #1081.
+	$uri = wpsc_clean_supercache_path( $uri );
+	if ( '' === $hostname ) {
+		$hostname = $WPSC_HTTP_HOST; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- long-standing global.
+	}
+	// Get hostname from wp options for wp-cron, wp-cli and similar requests. See #1081.
 	if ( empty( $hostname ) && function_exists( 'get_option' ) ) {
-		$hostname = (string) parse_url( get_option( 'home' ), PHP_URL_HOST );
-		$hostname = function_exists( 'mb_strtolower' ) ? mb_strtolower( $hostname ) : strtolower( $hostname );
+		$hostname = wpsc_get_home_host();
 	}
 	$dir = preg_replace( '/:.*$/', '', $hostname ) . $uri; // To avoid XSS attacks
 	if ( function_exists( 'apply_filters' ) ) {
@@ -1230,7 +1270,7 @@ function get_current_url_supercache_dir( $post_id = 0 ) {
 
 	wp_cache_debug( "supercache dir: $dir", 5 );
 	if ( $DONOTREMEMBER == 0 ) {
-		$saved_supercache_dir[ $post_id ] = $dir;
+		$saved_supercache_dir[ $saved_key ] = $dir;
 	}
 	return $dir;
 }
@@ -3717,20 +3757,20 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
 		wp_cache_debug( 'wp_cache_post_id_gc: NOT CLEARING CACHE. Permalink has a "?". ' . $permalink );
 		return false;
 	}
-	$dir = get_current_url_supercache_dir( $post_id );
-	wp_cache_debug( "wp_cache_post_id_gc post_id: $post_id " . get_permalink( $post_id ) . " clearing cache in $dir.", 4 );
-	if ( $all ) {
+	foreach ( wpsc_get_post_supercache_dirs( $post_id ) as $dir ) {
+		wp_cache_debug( "wp_cache_post_id_gc post_id: $post_id " . get_permalink( $post_id ) . " clearing cache in $dir.", 4 );
 		prune_super_cache( $dir, true, true );
-		do_action( 'gc_cache', 'prune', $permalink );
-		@rmdir( $dir );
+		if ( $all ) {
+			@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- may not be empty.
+		}
+	}
+	do_action( 'gc_cache', 'prune', $permalink );
+
+	if ( $all ) {
 		$supercache_home = get_supercache_dir();
 		wp_cache_debug( "wp_cache_post_id_gc clearing cache in {$supercache_home}page/." );
 		prune_super_cache( $supercache_home . 'page/', true );
 		do_action( 'gc_cache', 'prune', 'page/' );
-	} else {
-		wp_cache_debug( "wp_cache_post_id_gc clearing cached index files in $dir.", 4 );
-		prune_super_cache( $dir, true, true );
-		do_action( 'gc_cache', 'prune', $permalink );
 	}
 	return true;
 }

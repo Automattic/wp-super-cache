@@ -488,19 +488,23 @@ function wp_cache_catch_404() {
  * supercache invalidation belongs with cache-file management.
  */
 function clear_post_supercache( $post_id ) {
-	$dir = get_current_url_supercache_dir( $post_id );
-	if ( false == @is_dir( $dir ) )
-		return false;
+	$dirs = wpsc_get_post_supercache_dirs( $post_id );
 
-	if ( get_supercache_dir() == $dir ) {
-		wp_cache_debug( "clear_post_supercache: not deleting post_id $post_id as it points at homepage: $dir" );
+	if ( in_array( get_supercache_dir(), $dirs, true ) ) {
+		wp_cache_debug( "clear_post_supercache: not deleting post_id $post_id as it points at homepage: " . get_supercache_dir() );
 		return false;
 	}
 
-	wp_cache_debug( "clear_post_supercache: post_id: $post_id. deleting files in $dir" );
-	if ( get_post_type( $post_id ) != 'page') { // don't delete child pages if they exist
-		prune_super_cache( $dir, true );
-	} else {
-		wpsc_delete_files( $dir );
+	foreach ( $dirs as $dir ) {
+		if ( false == @is_dir( $dir ) ) {
+			continue;
+		}
+
+		wp_cache_debug( "clear_post_supercache: post_id: $post_id. deleting files in $dir" );
+		if ( get_post_type( $post_id ) != 'page' ) { // don't delete child pages if they exist
+			prune_super_cache( $dir, true );
+		} else {
+			wpsc_delete_files( $dir );
+		}
 	}
 }
