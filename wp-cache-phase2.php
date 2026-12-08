@@ -3757,16 +3757,18 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
 		wp_cache_debug( 'wp_cache_post_id_gc: NOT CLEARING CACHE. Permalink has a "?". ' . $permalink );
 		return false;
 	}
-	foreach ( wpsc_get_post_supercache_dirs( $post_id ) as $dir ) {
+	$dirs = wpsc_get_post_supercache_dirs( $post_id );
+	foreach ( $dirs as $dir ) {
 		wp_cache_debug( "wp_cache_post_id_gc post_id: $post_id " . get_permalink( $post_id ) . " clearing cache in $dir.", 4 );
 		prune_super_cache( $dir, true, true );
-		if ( $all ) {
-			@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- may not be empty.
-		}
 	}
+	// Fired before the directories are removed, as it always was.
 	do_action( 'gc_cache', 'prune', $permalink );
 
 	if ( $all ) {
+		foreach ( $dirs as $dir ) {
+			@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- may not be empty.
+		}
 		$supercache_home = get_supercache_dir();
 		wp_cache_debug( "wp_cache_post_id_gc clearing cache in {$supercache_home}page/." );
 		prune_super_cache( $supercache_home . 'page/', true );

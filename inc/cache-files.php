@@ -495,11 +495,12 @@ function clear_post_supercache( $post_id ) {
 		return false;
 	}
 
-	foreach ( $dirs as $dir ) {
-		if ( false == @is_dir( $dir ) ) {
-			continue;
-		}
+	$dirs = array_filter( $dirs, 'is_dir' );
+	if ( empty( $dirs ) ) {
+		return false;
+	}
 
+	foreach ( $dirs as $dir ) {
 		wp_cache_debug( "clear_post_supercache: post_id: $post_id. deleting files in $dir" );
 		if ( get_post_type( $post_id ) != 'page' ) { // don't delete child pages if they exist
 			prune_super_cache( $dir, true );
