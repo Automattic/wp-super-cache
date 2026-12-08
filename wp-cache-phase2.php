@@ -4242,8 +4242,9 @@ function wpsc_clean_supercache_path( $uri ) {
  * request could write a file that is later served to visitors of a different
  * URL, so only a URI already in its normalized form may write.
  *
- * Serving is not gated. A visitor on an odd URL who is served the canonical page
- * gets what its canonical URL shows.
+ * Serving is not gated here; wpsc_supercache_blocker() gates supercache reads.
+ * A visitor on an odd URL who is served the canonical page gets what its
+ * canonical URL shows.
  *
  * @param string $raw_uri    Request URI as received, before tracking parameters are removed.
  * @param string $uri        Request URI after tracking parameters are removed, before sanitizing.

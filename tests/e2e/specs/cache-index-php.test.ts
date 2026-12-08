@@ -62,6 +62,16 @@ describe( 'sites with /index.php/ permalinks', () => {
 
 		expect( await loadPage( '/index.php/index-php-test/' ) ).toBe( first );
 	} );
+
+	test( 'editing a post clears its cached page', async () => {
+		const first = await loadPage( '/index.php/index-php-test/' );
+		// It was cached, so the check below means something.
+		expect( await loadPage( '/index.php/index-php-test/' ) ).toBe( first );
+
+		await wpcli( 'post', 'update', postId, '--post_title=Index PHP edited' );
+
+		expect( await loadPage( '/index.php/index-php-test/' ) ).toContain( 'Index PHP edited' );
+	} );
 } );
 
 describe( 'a request with /index.php in its path, when index.php is not rejected', () => {
