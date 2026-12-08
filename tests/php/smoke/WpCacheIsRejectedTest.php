@@ -99,4 +99,40 @@ class WpCacheIsRejectedTest extends TestCase {
 
 		$this->assertFalse( wp_cache_is_rejected( '/about/' ) );
 	}
+
+	/**
+	 * "~" is the pattern delimiter. A rule with one in it has to work whether
+	 * or not the "~" is escaped.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public function rules_with_a_tilde(): array {
+		return array(
+			'tilde'                    => array( '/~bob/', '/~bob/about/' ),
+			'escaped tilde'            => array( '/\\~bob/', '/~bob/about/' ),
+			'anchored rule with tilde' => array( '^/~bob/', '/~bob/' ),
+			'two tildes'               => array( '~a~', '/x~a~y/' ),
+		);
+	}
+
+	/**
+	 * @dataProvider rules_with_a_tilde
+	 *
+	 * @param string $rule A rejected URL string as entered in the settings.
+	 * @param string $uri  The request URI.
+	 */
+	public function test_rules_with_a_tilde_are_matched( string $rule, string $uri ): void {
+		$GLOBALS['cache_rejected_uri'] = array( $rule );
+
+		$this->assertTrue( wp_cache_is_rejected( $uri ) );
+	}
+
+	/**
+	 * A rule with a "~" still only matches URLs that contain it.
+	 */
+	public function test_rule_with_a_tilde_does_not_match_other_urls(): void {
+		$GLOBALS['cache_rejected_uri'] = array( '/~bob/' );
+
+		$this->assertFalse( wp_cache_is_rejected( '/bob/' ) );
+	}
 }

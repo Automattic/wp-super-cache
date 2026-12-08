@@ -2213,6 +2213,8 @@ function wp_cache_is_rejected( $uri ) {
 	// Case-insensitive: the cache directory is named after the lowercased path
 	// (see wpsc_normalize_uri_case()), so /Register/ is cached as /register/.
 	foreach ( $cache_rejected_uri as $expr ) {
+		// "~" is the pattern delimiter, so escape any that are not escaped already.
+		$expr = preg_replace( '/(?<!\\\\)((?:\\\\\\\\)*)~/', '$1\\~', (string) $expr );
 		if ( $expr != '' && @preg_match( "~$expr~i", $uri ) ) {
 			return true;
 		}
