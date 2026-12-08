@@ -3719,18 +3719,22 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
 	}
 	$dir = get_current_url_supercache_dir( $post_id );
 	wp_cache_debug( "wp_cache_post_id_gc post_id: $post_id " . get_permalink( $post_id ) . " clearing cache in $dir.", 4 );
-	if ( $all ) {
+	if ( 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) === $post_id ) {
+		// The front page's directory is the site root, with every other cached
+		// page below it, so only its own files are cleared. Checked by post, not
+		// by path: domain mapping changes get_supercache_dir() but not $dir.
+		wpsc_rebuild_files( $dir );
+	} else {
 		prune_super_cache( $dir, true, true );
-		do_action( 'gc_cache', 'prune', $permalink );
-		@rmdir( $dir );
+	}
+	do_action( 'gc_cache', 'prune', $permalink );
+
+	if ( $all ) {
+		@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- may not be empty.
 		$supercache_home = get_supercache_dir();
 		wp_cache_debug( "wp_cache_post_id_gc clearing cache in {$supercache_home}page/." );
 		prune_super_cache( $supercache_home . 'page/', true );
 		do_action( 'gc_cache', 'prune', 'page/' );
-	} else {
-		wp_cache_debug( "wp_cache_post_id_gc clearing cached index files in $dir.", 4 );
-		prune_super_cache( $dir, true, true );
-		do_action( 'gc_cache', 'prune', $permalink );
 	}
 	return true;
 }
