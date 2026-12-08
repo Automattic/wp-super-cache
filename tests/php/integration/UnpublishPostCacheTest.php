@@ -38,10 +38,12 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 
 		$this->override_globals(
 			array(
-				'cache_path'          => self::$cache_path,
-				'file_prefix'         => 'wp-cache-',
+				'cache_path'              => self::$cache_path,
+				'file_prefix'             => 'wp-cache-',
+				'blog_cache_dir'          => self::$cache_path . 'blogs-unpublish-test/',
 				// The default. With it on, an edit renames cached pages instead of deleting them.
-				'cache_rebuild_files' => 1,
+				'cache_rebuild_files'     => 1,
+				'wp_cache_mutex_disabled' => 1,
 			)
 		);
 
@@ -50,13 +52,6 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 
 		// Only someone who can publish can withdraw a published post. Without a user, WordPress blanks a pending post's slug.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-
-		if ( ! has_action( 'transition_post_status', 'wpsc_post_transition' ) ) {
-			add_action( 'transition_post_status', 'wpsc_post_transition', 10, 3 );
-		}
-		if ( ! has_action( 'pre_post_update', 'wpsc_remember_published_permalink' ) ) {
-			add_action( 'pre_post_update', 'wpsc_remember_published_permalink', 10, 2 );
-		}
 	}
 
 	public function tear_down() {
@@ -71,6 +66,17 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 
 		$this->set_permalink_structure( '' );
 		parent::tear_down();
+	}
+
+	/**
+	 * Hook the plugin in as a live site does, so a test sees all the clearing a
+	 * save does, not only wpsc_post_transition()'s. Called after the fixtures are
+	 * made: the handlers skip a post they've already handled in the same request,
+	 * and on a live site the save under test is a request of its own.
+	 * WP_UnitTestCase removes the hooks after each test.
+	 */
+	private function hook_into_saves() {
+		wpsc_add_post_hooks();
 	}
 
 	/**
@@ -158,6 +164,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	public function test_withdrawing_a_post_deletes_its_cached_pages( $status ) {
 		list( $post_id, $dir ) = $this->cached_post();
 
+		$this->hook_into_saves();
+
 		wp_update_post(
 			array(
 				'ID'          => $post_id,
@@ -186,6 +194,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	public function test_trashing_a_post_deletes_its_cached_pages() {
 		list( $post_id, $dir ) = $this->cached_post();
 
+		$this->hook_into_saves();
+
 		wp_trash_post( $post_id );
 
 		$this->assertSame( array(), $this->files_under( $dir ) );
@@ -195,6 +205,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	/** The pages are cached under the old slug, so changing it in the same save must not hide them. */
 	public function test_withdrawing_a_post_and_changing_its_slug_deletes_the_old_pages() {
 		list( $post_id, $dir ) = $this->cached_post();
+
+		$this->hook_into_saves();
 
 		wp_update_post(
 			array(
@@ -234,6 +246,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		list( $post_id, $archive ) = $this->private_post_with_cached_archive();
 		$dir                       = $this->cache_files( get_permalink( $post_id ), array( 'index-https.html' ) );
 
+		$this->hook_into_saves();
+
 		wp_update_post(
 			array(
 				'ID'          => $post_id,
@@ -249,6 +263,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	public function test_saving_a_private_post_keeps_its_category_archive() {
 		list( $post_id, $archive ) = $this->private_post_with_cached_archive();
 
+		$this->hook_into_saves();
+
 		wp_update_post(
 			array(
 				'ID'           => $post_id,
@@ -257,6 +273,45 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array( 'index-https.html' ), $this->files_under( $archive ) );
+	}
+
+	/**
+	 * Logged-in visitors get wp-cache files, and one who can read private posts
+	 * sees the post on its archives, so a save must clear those.
+	 */
+	public function test_saving_a_private_post_clears_its_category_archive_for_logged_in_visitors() {
+		list( $post_id ) = $this->private_post_with_cached_archive();
+		$uri             = wp_parse_url( home_url(), PHP_URL_HOST ) . '/category/private-news/';
+		$blog_dir        = $GLOBALS['blog_cache_dir'];
+		$name            = 'wp-cache-' . md5( $uri ) . '.php';
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
+		mkdir( $blog_dir . 'meta/', 0777, true );
+		$this->created_dirs[] = $blog_dir;
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
+		file_put_contents( $blog_dir . $name, '<?php die(); ?><html>cached</html>' );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
+		file_put_contents(
+			$blog_dir . 'meta/' . $name,
+			'<?php die(); ?>' . wp_json_encode(
+				array(
+					'uri'     => $uri,
+					'blog_id' => $GLOBALS['blog_id'],
+					'post'    => 0,
+					'key'     => $uri,
+				)
+			)
+		);
+
+		$this->hook_into_saves();
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited.',
+			)
+		);
+
+		$this->assertFileDoesNotExist( $blog_dir . $name );
 	}
 
 	/**
@@ -273,6 +328,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		update_option( 'show_on_front', 'page' );
 		update_option( 'page_on_front', $page_id );
 		$root = $this->cache_files( home_url( '/' ), array( 'index-https.html', 'feed/index.html', '2024/index-https.html' ) );
+
+		$this->hook_into_saves();
 
 		wp_update_post(
 			array(
@@ -310,6 +367,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	public function test_withdrawing_a_post_keeps_a_stale_copy_of_its_category_archive() {
 		list( $post_id, $archive ) = $this->published_post_with_cached_archive( array( 'index-https.html' ) );
 
+		$this->hook_into_saves();
+
 		wp_update_post(
 			array(
 				'ID'          => $post_id,
@@ -326,6 +385,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	 */
 	public function test_withdrawing_a_post_keeps_the_cached_pages_under_its_archive() {
 		list( $post_id, $archive ) = $this->published_post_with_cached_archive( array( '2024/index-https.html' ) );
+
+		$this->hook_into_saves();
 
 		wp_update_post(
 			array(
@@ -367,6 +428,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		);
 		$home = $this->cache_files( $language, array( 'index-https.html', 'feed/index.html', '2024/index-https.html' ) );
 
+		$this->hook_into_saves();
+
 		wp_update_post(
 			array(
 				'ID'          => $page_id,
@@ -396,6 +459,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		);
 		$parent    = $this->cache_files( get_permalink( $parent_id ), array( 'index-https.html' ) );
 		$this->cache_files( get_permalink( $child_id ), array( 'index-https.html' ) );
+
+		$this->hook_into_saves();
 
 		wp_update_post(
 			array(

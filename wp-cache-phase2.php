@@ -2061,6 +2061,17 @@ function wpsc_register_post_hooks() {
 		return;
 	}
 
+	wpsc_add_post_hooks();
+	$done = true;
+}
+
+/**
+ * Hook the cache clearing into post, comment and other site changes.
+ *
+ * Unconditional, unlike wpsc_register_post_hooks(), so tests can wire up what
+ * a live site runs.
+ */
+function wpsc_add_post_hooks() {
 	// Post ID is received
 	add_action( 'wp_trash_post', 'wp_cache_post_edit', 0 );
 	add_action( 'publish_post', 'wp_cache_post_edit', 0 );
@@ -2086,8 +2097,6 @@ function wpsc_register_post_hooks() {
 	// Cron hooks
 	add_action( 'wp_cache_gc', 'wp_cache_gc_cron' );
 	add_action( 'wp_cache_gc_watcher', 'wp_cache_gc_watcher' );
-
-	$done = true;
 }
 
 function wpcache_do_rebuild( $dir ) {
@@ -3895,7 +3904,11 @@ function wp_cache_post_edit( $post_id ) {
 		$action = current_filter();
 		wp_cache_debug( "wp_cache_post_edit: Clearing cache for post $post_id on {$action}", 2 );
 		wp_cache_post_change( $post_id );
-		wpsc_delete_post_archives( $post_id ); // delete related archive pages.
+		// Supercache archives are only served to logged-out visitors, who never see
+		// a private post. wp_cache_post_change() cleared the logged-in copies.
+		if ( 'publish' === get_post_status( $post ) ) {
+			wpsc_delete_post_archives( $post_id ); // delete related archive pages.
+		}
 	}
 }
 
