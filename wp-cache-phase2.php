@@ -41,9 +41,10 @@ function get_wp_cache_key( $url = false ) {
 	$server_port = isset( $_SERVER['SERVER_PORT'] ) ? intval( $_SERVER['SERVER_PORT'] ) : 0;
 
 	$url = preg_replace( '/#.*$/', '', $url );
-	// Without gzip, a URI ending in "gzip" would get the gzip key of the URI
-	// without it. A request URI can't hold a newline, so it keeps them apart.
-	if ( empty( $wp_cache_gzip_encoding ) && str_ends_with( $url, 'gzip' ) ) {
+	// "gzip" and a cookie md5 follow the URI directly, so a URI ending in either
+	// could get another request's key. A request URI can't hold a newline, so it
+	// keeps them apart.
+	if ( ( empty( $wp_cache_gzip_encoding ) && str_ends_with( $url, 'gzip' ) ) || preg_match( '/[0-9a-f]{32}$/', $url ) ) {
 		$url .= "\n";
 	}
 

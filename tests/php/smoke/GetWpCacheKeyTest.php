@@ -83,13 +83,33 @@ class GetWpCacheKeyTest extends TestCase {
 		$this->assertNotSame( $gzip_key, get_wp_cache_key( '/?s=foogzip' ) );
 	}
 
-	/** Existing cache files must keep being found after an update. */
+	/**
+	 * A commenter's cookie hash is guessable from their name, so a request
+	 * without cookies must not get the commenter's key by appending it.
+	 *
+	 * @runInSeparateProcess
+	 */
+	public function test_commenter_and_cookieless_requests_do_not_share_a_key(): void {
+		$cookieless_key = get_wp_cache_key( '/?s=foo' . md5( 'Alice,' ) );
+
+		$_COOKIE = array( 'comment_author_x' => 'Alice' );
+		$this->assertNotSame( $cookieless_key, get_wp_cache_key( '/?s=foo' ) );
+	}
+
+	/**
+	 * Existing cache files must keep being found after an update.
+	 *
+	 * @runInSeparateProcess
+	 */
 	public function test_keys_for_other_uris_do_not_change(): void {
 		$this->assertSame( 'example.com0/foo/-text/html', get_wp_cache_key( '/foo/' ) );
 
 		$GLOBALS['wp_cache_gzip_encoding'] = 'gzip';
 		$this->assertSame( 'example.com0/foo/gzip-text/html', get_wp_cache_key( '/foo/' ) );
 		$this->assertSame( 'example.com0/?s=foogzipgzip-text/html', get_wp_cache_key( '/?s=foogzip' ) );
+
+		$_COOKIE = array( 'comment_author_x' => 'Alice' );
+		$this->assertSame( 'example.com0/foo/gzip' . md5( 'Alice,' ) . '-text/html', get_wp_cache_key( '/foo/' ) );
 	}
 
 	/** A URL fragment is stripped before the key is built. */
