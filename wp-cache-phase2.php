@@ -1697,7 +1697,16 @@ echo "</pre>";
 	);
 }
 
-function wpsc_delete_url_cache( $url ) {
+/**
+ * Clear the cached pages of a URL.
+ *
+ * @param string $url    The page's URL.
+ * @param bool   $delete True to delete the pages, and the feed/ and embed/ pages
+ *                       under them, for a page that won't be rebuilt. False to
+ *                       keep stale copies (.needs-rebuild) to serve while it is.
+ * @return bool False if the URL can't be mapped to a cache directory.
+ */
+function wpsc_delete_url_cache( $url, $delete = false ) {
 	if ( str_contains( $url, '?' ) ) {
 		wp_cache_debug( 'wpsc_delete_url_cache: URL contains the character "?". Not deleting URL: ' . $url );
 		return false;
@@ -1708,7 +1717,15 @@ function wpsc_delete_url_cache( $url ) {
 	$dir = wpsc_supercache_folder_path( str_replace( get_option( 'home' ), '', $url ) );
 	if ( $dir != '' ) {
 		$supercachedir = get_supercache_dir();
-		wpsc_rebuild_files( $supercachedir . $dir );
+		if ( $delete ) {
+			wpsc_delete_files( $supercachedir . $dir );
+			// By name, not recursively: a hierarchical page's children are cached below it.
+			foreach ( array( 'feed', 'embed' ) as $subdir ) {
+				wpsc_delete_files( trailingslashit( $supercachedir . $dir ) . $subdir );
+			}
+		} else {
+			wpsc_rebuild_files( $supercachedir . $dir );
+		}
 		prune_super_cache( $supercachedir . $dir . '/page', true );
 		return true;
 	} else {
@@ -3582,7 +3599,13 @@ function wp_cache_clear_cache( $blog_id = 0 ) {
 	do_action( 'wp_cache_cleared' );
 }
 
-function wpsc_delete_post_archives( $post ) {
+/**
+ * Clear the cached archive pages a post appears on.
+ *
+ * @param int|WP_Post $post   The post.
+ * @param bool        $delete Delete the pages instead of keeping stale copies. See wpsc_delete_url_cache().
+ */
+function wpsc_delete_post_archives( $post, $delete = false ) {
 	$post = @get_post( $post );
 	if ( ! is_object( $post ) ) {
 		return;
@@ -3607,7 +3630,7 @@ function wpsc_delete_post_archives( $post ) {
 				continue;
 			}
 
-			wpsc_delete_url_cache( $term_url );
+			wpsc_delete_url_cache( $term_url, $delete );
 			wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of taxonomies: ' . $term_url );
 		}
 	}
@@ -3622,14 +3645,14 @@ function wpsc_delete_post_archives( $post ) {
 	}
 
 	if ( $archive_url ) {
-		wpsc_delete_url_cache( $archive_url );
+		wpsc_delete_url_cache( $archive_url, $delete );
 		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of post type archive: ' . $archive_url );
 	}
 
 	// Author archive page
 	$author_url = get_author_posts_url( $post->post_author );
 	if ( $author_url ) {
-		wpsc_delete_url_cache( $author_url );
+		wpsc_delete_url_cache( $author_url, $delete );
 		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of author archive: ' . $author_url );
 	}
 }
@@ -3670,6 +3693,33 @@ function wpsc_delete_cats_tags( $post ) {
 	}
 }
 
+/**
+ * The permalink a withdrawn post had while it was published.
+ *
+ * WordPress gives private and trashed posts a plain ?p= link, and adds
+ * __trashed to a trashed post's slug, so neither leads to the cached pages.
+ *
+ * @param WP_Post $post The post, already in its new status.
+ * @return string|false The URL, or false if the post has no slug.
+ */
+function wpsc_get_published_permalink( $post ) {
+	$published              = clone $post;
+	$published->post_status = 'publish';
+	$published->filter      = 'raw'; // So get_post() uses this copy rather than reloading the post.
+
+	if ( 'trash' === $post->post_status ) {
+		$desired_slug         = get_post_meta( $post->ID, '_wp_desired_post_slug', true );
+		$published->post_name = $desired_slug ? $desired_slug : preg_replace( '/__trashed$/', '', $post->post_name );
+	}
+
+	// Without a slug the permalink would be the home page.
+	if ( '' === (string) $published->post_name ) {
+		return false;
+	}
+
+	return get_permalink( $published );
+}
+
 function wpsc_post_transition( $new_status, $old_status, $post ) {
 
 	$ptype = is_object( $post ) ? get_post_type_object( $post->post_type ) : null;
@@ -3683,11 +3733,7 @@ function wpsc_post_transition( $new_status, $old_status, $post ) {
 	}
 
 	if ( ( $old_status === 'private' || $old_status === 'publish' ) && $new_status !== 'publish' ) { // post unpublished
-		if ( ! function_exists( 'get_sample_permalink' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/post.php';
-		}
-		list( $permalink, $post_name ) = get_sample_permalink( $post );
-		$post_url                      = str_replace( array( '%postname%', '%pagename%' ), $post->post_name, $permalink );
+		$post_url = wpsc_get_published_permalink( $post );
 		wp_cache_post_edit( $post->ID );
 	} elseif ( $old_status !== 'publish' && $new_status === 'publish' ) { // post published
 		wp_cache_post_edit( $post->ID );
@@ -3696,8 +3742,9 @@ function wpsc_post_transition( $new_status, $old_status, $post ) {
 
 	if ( ! empty( $post_url ) ) {
 		wp_cache_debug( 'wpsc_post_transition: deleting cache of post: ' . $post_url );
-		wpsc_delete_url_cache( $post_url );
-		wpsc_delete_post_archives( $post );
+		// Nothing rebuilds a withdrawn post, so a .needs-rebuild copy would only sit on disk.
+		wpsc_delete_url_cache( $post_url, true );
+		wpsc_delete_post_archives( $post, true );
 	}
 }
 
