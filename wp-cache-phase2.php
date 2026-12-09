@@ -3573,6 +3573,8 @@ function wpsc_delete_post_archives( $post ) {
 		return;
 	}
 
+	$urls = array();
+
 	// Taxonomies - categories, tags, custom taxonomies
 	foreach ( get_object_taxonomies( $post, 'objects' ) as $taxonomy ) {
 
@@ -3592,8 +3594,7 @@ function wpsc_delete_post_archives( $post ) {
 				continue;
 			}
 
-			wpsc_delete_url_cache( $term_url );
-			wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of taxonomies: ' . $term_url );
+			$urls[] = $term_url;
 		}
 	}
 
@@ -3607,15 +3608,42 @@ function wpsc_delete_post_archives( $post ) {
 	}
 
 	if ( $archive_url ) {
-		wpsc_delete_url_cache( $archive_url );
-		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of post type archive: ' . $archive_url );
+		$urls[] = $archive_url;
 	}
 
 	// Author archive page
 	$author_url = get_author_posts_url( $post->post_author );
 	if ( $author_url ) {
-		wpsc_delete_url_cache( $author_url );
-		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of author archive: ' . $author_url );
+		$urls[] = $author_url;
+	}
+
+	foreach ( $urls as $url ) {
+		/**
+		 * Filters an archive URL cleared because a post changed.
+		 *
+		 * The URL is built in the current language, so a multilingual plugin
+		 * can map it to the post's language here. See #1135. The post's own
+		 * permalink is already in its language and doesn't pass through this.
+		 *
+		 * @since $$next-version$$
+		 *
+		 * The URL must stay on this site's host, without a query string, or
+		 * the unfiltered URL is cleared instead.
+		 *
+		 * @param string $url     Absolute URL of an archive page the post is listed on.
+		 * @param int    $post_id The post that changed.
+		 */
+		$filtered = apply_filters( 'wpsc_post_purge_url', $url, $post->ID );
+		if ( $filtered !== $url ) {
+			if ( false === wpsc_home_relative_path( $filtered ) ) {
+				wp_cache_debug( 'wpsc_delete_post_archives: wpsc_post_purge_url returned something that is not a URL on this site, clearing ' . $url . ' instead of ' . ( is_string( $filtered ) ? $filtered : gettype( $filtered ) ) );
+			} else {
+				wp_cache_debug( 'wpsc_delete_post_archives: wpsc_post_purge_url mapped ' . $url . ' to ' . $filtered );
+				$url = $filtered;
+			}
+		}
+		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of archive: ' . $url );
+		wpsc_delete_url_cache( $url );
 	}
 }
 

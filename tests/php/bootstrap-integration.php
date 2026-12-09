@@ -66,3 +66,4 @@ tests_add_filter( 'muplugins_loaded', '_wpsc_manually_load_procedural_files' );
 require $_tests_dir . '/includes/bootstrap.php';
 
 require_once __DIR__ . '/integration/CacheFixtureTrait.php';
+require_once __DIR__ . '/integration/LanguagePagesFixtureTrait.php';
