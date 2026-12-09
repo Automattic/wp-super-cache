@@ -261,11 +261,12 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Logged-out visitors never see a private post, so it isn't on their cached
-	 * archives. Withdrawing it deletes its own pages and leaves the archives cached.
+	 * Logged-in visitors who could read a private post saw it on its archives,
+	 * so switching it to Draft must clear their copies there, as well as the post's own pages.
 	 */
-	public function test_withdrawing_a_private_post_keeps_its_category_archive() {
-		list( $post_id, $archive ) = $this->post_with_cached_archive( 'private' );
+	public function test_withdrawing_a_private_post_clears_its_category_archive_for_logged_in_visitors() {
+		$name                      = 'wp-cache-' . md5( 'news-archive' ) . '.php';
+		list( $post_id, $archive ) = $this->post_with_cached_archive( 'private', array( $name, 'meta-' . $name ) );
 		$dir                       = $this->cache_files( get_permalink( $post_id ), array( 'index-https.html' ) );
 
 		$this->hook_into_saves();
@@ -278,7 +279,7 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array(), $this->files_under( $dir ) );
-		$this->assertSame( array( 'index-https.html' ), $this->files_under( $archive ) );
+		$this->assertSame( array(), $this->files_under( $archive ) );
 	}
 
 	/**

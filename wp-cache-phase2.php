@@ -3795,15 +3795,14 @@ function wpsc_post_transition( $new_status, $old_status, $post ) {
 
 	wp_cache_debug( 'wpsc_post_transition: deleting cache of post: ' . $post_url );
 	wpsc_delete_withdrawn_post_cache( $post->ID, $post_url );
-	// Logged-out visitors never saw a private post, so it isn't on their cached archives.
-	// The archives are still live and get rebuilt, so they keep stale copies meanwhile.
-	if ( 'publish' === $old_status ) {
-		wpsc_delete_post_archives( $post );
-		// wp_cache_post_change() skips drafts, and can't find a private post's
-		// ?p= permalink, so the home pages listing the post are refreshed here.
-		if ( apply_filters( 'wpsc_delete_related_pages_on_edit', true ) ) {
-			wpsc_rebuild_home_pages( $post->ID );
-		}
+	// Private posts too: logged-in visitors who could read one saw it on these
+	// pages. They're still live and get rebuilt, so they keep stale copies meanwhile.
+	wpsc_delete_post_archives( $post );
+	// wp_cache_post_change() skips drafts and pending posts, and when the current
+	// user can't read a private post (cron, WP-CLI) its permalink is a ?p= link it
+	// can't map, so the home pages listing the post are refreshed here.
+	if ( apply_filters( 'wpsc_delete_related_pages_on_edit', true ) ) {
+		wpsc_rebuild_home_pages( $post->ID );
 	}
 }
 
@@ -3957,6 +3956,11 @@ function wpsc_post_change_home_urls( $post_id ) {
 	 * Each URL's own cached page and its paginated page/ pages are cleared,
 	 * not the pages below it. URLs on another host or with a query string are
 	 * skipped.
+	 *
+	 * When a post at one of these URLs is unpublished, such as a static front
+	 * page, only its own files are deleted: the feed/, date and other
+	 * directories below a home page belong to everything listed there. Leave a
+	 * home page out and they are deleted with it.
 	 *
 	 * @since 3.1.6
 	 *
