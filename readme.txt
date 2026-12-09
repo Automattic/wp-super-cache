@@ -258,6 +258,18 @@ Your theme is probably responsive which means it resizes the page to suit whatev
 
 
 == Changelog ==
+### 3.1.7 - 2026-12-09
+* Saving the static front page no longer clears every cached page on the site.
+* Making a post private, switching it to draft or pending, or trashing it now deletes its cached pages, including its feed, comment and numbered pages, and refreshes the home page it was listed on.
+* Pages on sites using `/index.php/` permalinks are cached again, by PHP, when `index.php` isn't in the rejected URIs. 3.1.6 stopped caching them.
+* Saving a post, preload and the Delete Cache button now clear the right pages on sites using `/index.php/` permalinks, including the posts page.
+* If CDN rewriting or a page filter fails, the page is served unchanged instead of empty.
+* The cache size on the Contents tab and in the REST API now shows the total, not the size of the last cached file. Regenerate the cache stats to see the corrected size.
+* Preload no longer loads pages excluded by rejected URL strings that start with `^/`, and a rejected string that matches the site's host name no longer stops preload.
+* Rejected URL strings containing a `~`, like `/~bob/`, now work.
+* Cached copies of a page for different visitors are kept apart.
+* Added a FAQ entry explaining how to use WP Super Cache on a multisite network.
+
 ### 3.1.6 - 2026-12-08
 * This is a security release and you should update as soon as possible.
 * Hosts with a port other than the site's own no longer share supercache files. A site served on a non-standard port (for example `localhost:8080`) should define `WPSC_SUPERCACHE_PORT` to keep using them; otherwise its pages are still cached and served by PHP.
@@ -279,14 +291,3 @@ Your theme is probably responsive which means it resizes the page to suit whatev
 * Fix: sanitise the CDN URL and CNAME settings so a value containing a quote or an angle bracket can no longer break the asset URLs they are substituted into.
 * Fix: escape string settings written to the cache config file, so a value containing a quote or a backslash no longer corrupts it.
 * Fix: a cookie named "0" could make a logged-in visitor look anonymous to the cache, so their page was served to everyone.
-
-### 3.1.2 - 2026-08-19
-* Fix: stop the error log filling with path length warnings when a request URL is too long to build a cache directory from.
-* Fix: clear the cache for category, tag and archive pages whose slug contains non-ASCII characters. The delete cache button could not clear those pages either, and now can.
-* Fix: clear the cache correctly when saving a post whose slug contains non-ASCII characters.
-* Removed the Bad Behavior plugin integration. The upstream plugin is no longer maintained and a long-standing inverted guard meant the integration never actually ran.
-* Fix: ignore a post ID of 0 when clearing the cache after a post edit, which could delete the front page cache unexpectedly.
-* Split wp-cache.php into per-responsibility inc/ files (#1061) (#1065)
-* Fix: cache modern security headers, including Permissions-Policy, the Cross-Origin-Opener/Embedder/Resource-Policy family and the remaining CORS headers, so they are sent on cached responses.
-* Fix: honour quality values in the Accept header, so monitoring tools and browsers that list JSON below HTML are served the cached page instead of rebuilding it on every request.
-* Fix: hide debug HTML comments in REST and Ajax responses (#1021)
