@@ -349,13 +349,8 @@ function wpsc_dirsize($directory, $sizes) {
 				}
 			}
 		}
-		if ( ! isset( $sizes['fsize'] ) ) {
-			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$sizes[ $cache_type ]['fsize'] = @filesize( $directory );
-		} else {
-			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$sizes[ $cache_type ]['fsize'] += @filesize( $directory );
-		}
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		$sizes[ $cache_type ]['fsize'] += @filesize( $directory );
 	}
 	return $sizes;
 }
