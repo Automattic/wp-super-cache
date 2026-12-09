@@ -190,6 +190,27 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Cron and WP-CLI save without a user who can read a private post, and
+	 * WordPress gives such a user a ?p=N link instead of the post's own URL.
+	 */
+	public function test_making_a_post_private_without_a_user_deletes_its_cached_pages() {
+		list( $post_id, $dir ) = $this->cached_post();
+		wp_set_current_user( 0 );
+
+		$this->hook_into_saves();
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'private',
+			)
+		);
+
+		$this->assertSame( array(), $this->files_under( $dir ) );
+		$this->assertDirectoryDoesNotExist( $dir );
+	}
+
 	/** Trashing a post leaves none of its cached pages behind. */
 	public function test_trashing_a_post_deletes_its_cached_pages() {
 		list( $post_id, $dir ) = $this->cached_post();
@@ -373,6 +394,26 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		);
 
 		$this->assertDirectoryDoesNotExist( $dir );
+		$this->assertSame( array( 'index-https.html.needs-rebuild' ), $this->files_under( $root ) );
+	}
+
+	/**
+	 * Logged-in visitors who could read a private post saw it on the home
+	 * page, so switching it to Draft refreshes the home page too.
+	 */
+	public function test_withdrawing_a_private_post_keeps_a_stale_copy_of_the_home_page() {
+		$post_id = self::factory()->post->create( array( 'post_status' => 'private' ) );
+		$root    = $this->cache_files( home_url( '/' ), array( 'index-https.html', 'page/2/index-https.html' ) );
+
+		$this->hook_into_saves();
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'draft',
+			)
+		);
+
 		$this->assertSame( array( 'index-https.html.needs-rebuild' ), $this->files_under( $root ) );
 	}
 

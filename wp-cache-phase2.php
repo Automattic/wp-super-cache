@@ -3732,7 +3732,8 @@ function wpsc_get_published_permalink( $post ) {
 
 /**
  * Whether a status change takes a post away from the people who could see it:
- * a published post that isn't published any more, or a private post that isn't private.
+ * a published post that isn't published any more, or a private post that is
+ * neither private nor published any more.
  *
  * @param string $new_status The post's new status.
  * @param string $old_status The post's old status.
@@ -3749,13 +3750,13 @@ function wpsc_is_withdrawn( $new_status, $old_status ) {
  * runs the post has its new slug, but the pages are still cached under the old one.
  *
  * @param int   $post_id The post.
- * @param array $data    The post's new fields.
+ * @param array $data    The post's new fields. A plugin firing the hook itself may leave them out.
  */
-function wpsc_remember_published_permalink( $post_id, $data ) {
+function wpsc_remember_published_permalink( $post_id, $data = array() ) {
 	global $wpsc_withdrawn_permalinks;
 
 	$post = get_post( $post_id );
-	if ( ! $post || ! wpsc_is_withdrawn( $data['post_status'], $post->post_status ) ) {
+	if ( ! $post || ! isset( $data['post_status'] ) || ! wpsc_is_withdrawn( $data['post_status'], $post->post_status ) ) {
 		return;
 	}
 
@@ -3960,7 +3961,8 @@ function wpsc_post_change_home_urls( $post_id ) {
 	 * When a post at one of these URLs is unpublished, such as a static front
 	 * page, only its own files are deleted: the feed/, date and other
 	 * directories below a home page belong to everything listed there. Leave a
-	 * home page out and they are deleted with it.
+	 * home page other than the site root out and they are deleted with it. The
+	 * site root is always protected.
 	 *
 	 * @since 3.1.6
 	 *
