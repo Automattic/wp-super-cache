@@ -355,6 +355,22 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With /index.php/ permalinks the posts page is at /index.php/news/, but it's
+	 * cached in the folder news/, because folder names drop "index.php". See #1161.
+	 */
+	public function test_posts_page_is_cleared_on_index_php_permalinks() {
+		$this->set_permalink_structure( '/index.php/%postname%/' );
+		$this->assertStringContainsString( '/index.php/', get_permalink( $this->use_static_front_page() ) );
+
+		$post_id    = $this->make_post();
+		$posts_page = $this->cache_page( '/news/' );
+
+		wp_cache_post_change( $post_id );
+
+		$this->assertFileDoesNotExist( $posts_page );
+	}
+
+	/**
 	 * A language home in parameter mode (/?lang=es) is cleared without the
 	 * filter. Query-string pages are cached only as legacy wp-cache files, and
 	 * the post change clears every one that is not tied to a post.
