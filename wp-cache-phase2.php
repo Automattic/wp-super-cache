@@ -3825,6 +3825,11 @@ function wpsc_post_transition( $new_status, $old_status, $post ) {
 	// The archives are still live and get rebuilt, so they keep stale copies meanwhile.
 	if ( 'publish' === $old_status ) {
 		wpsc_delete_post_archives( $post );
+		// wp_cache_post_change() skips drafts, and can't find a private post's
+		// ?p= permalink, so the home pages listing the post are refreshed here.
+		if ( apply_filters( 'wpsc_delete_related_pages_on_edit', true ) ) {
+			wpsc_rebuild_home_pages( $post->ID );
+		}
 	}
 }
 
@@ -4027,6 +4032,46 @@ function wpsc_home_relative_path( $url ) {
 	return trailingslashit( '/' . ltrim( $path, '/' ) );
 }
 
+/**
+ * Rebuild the home pages that list a post, and their later pages, keeping
+ * stale copies to serve meanwhile.
+ *
+ * @param int  $post_id   The post.
+ * @param bool $root_page Whether to rebuild the site root's page/ pages too.
+ */
+function wpsc_rebuild_home_pages( $post_id, $root_page = true ) {
+	$dir = get_supercache_dir();
+
+	// The site root is always cleared, whatever the filter returns, and each
+	// path only once.
+	$permalinks = array( '/' => true );
+	foreach ( wpsc_post_change_home_urls( $post_id ) as $url ) {
+		$permalink = wpsc_home_relative_path( $url );
+		if ( false === $permalink ) {
+			wp_cache_debug( 'Post change: not a URL on this site, skipping: ' . ( is_string( $url ) ? $url : gettype( $url ) ) );
+			continue;
+		}
+		$permalinks[ $permalink ] = true;
+	}
+	foreach ( array_keys( $permalinks ) as $permalink ) {
+		$home_dir = $dir . ltrim( $permalink, '/' );
+		wp_cache_debug( 'Post change: deleting cache files in ' . $home_dir );
+		wpsc_rebuild_files( $home_dir );
+		if ( '/' === $permalink ) {
+			do_action( 'gc_cache', 'prune', 'homepage' );
+			if ( $root_page ) {
+				// As wp_cache_post_id_gc() does it.
+				prune_super_cache( $home_dir . 'page/', true );
+				do_action( 'gc_cache', 'prune', 'page/' );
+			}
+		} else {
+			prune_super_cache( $home_dir . 'page/', true );
+			do_action( 'gc_cache', 'prune', $permalink );
+			do_action( 'gc_cache', 'prune', $permalink . 'page/' );
+		}
+	}
+}
+
 function wp_cache_post_change( $post_id ) {
 	global $file_prefix, $cache_path, $blog_id, $super_cache_enabled, $blog_cache_dir, $wp_cache_refresh_single_only;
 	static $last_processed = -1;
@@ -4105,30 +4150,8 @@ function wp_cache_post_change( $post_id ) {
 		return false;
 	}
 	if ( $all == true ) {
-		// The site root is always cleared, whatever the filter returns, and each
-		// path only once.
-		$permalinks = array( '/' => true );
-		foreach ( wpsc_post_change_home_urls( $post_id ) as $url ) {
-			$permalink = wpsc_home_relative_path( $url );
-			if ( false === $permalink ) {
-				wp_cache_debug( 'Post change: not a URL on this site, skipping: ' . ( is_string( $url ) ? $url : gettype( $url ) ) );
-				continue;
-			}
-			$permalinks[ $permalink ] = true;
-		}
-		foreach ( array_keys( $permalinks ) as $permalink ) {
-			$home_dir = $dir . ltrim( $permalink, '/' );
-			wp_cache_debug( 'Post change: deleting cache files in ' . $home_dir );
-			wpsc_rebuild_files( $home_dir );
-			if ( '/' === $permalink ) {
-				do_action( 'gc_cache', 'prune', 'homepage' );
-			} else {
-				// The site root's page/ was already pruned by wp_cache_post_id_gc().
-				prune_super_cache( $home_dir . 'page/', true );
-				do_action( 'gc_cache', 'prune', $permalink );
-				do_action( 'gc_cache', 'prune', $permalink . 'page/' );
-			}
-		}
+		// The site root's page/ was already pruned by wp_cache_post_id_gc().
+		wpsc_rebuild_home_pages( $post_id, false );
 	} else {
 		wp_cache_debug( 'wp_cache_post_change: not deleting all pages.', 4 );
 	}

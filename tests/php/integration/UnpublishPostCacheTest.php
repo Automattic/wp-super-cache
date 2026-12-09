@@ -369,6 +369,32 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The home page and its later pages list the post, so withdrawing it must
+	 * clear them as an edit does: the home page keeps a stale copy to serve
+	 * while it's rebuilt, and the later pages are deleted.
+	 *
+	 * @dataProvider withdrawn_statuses
+	 *
+	 * @param string $status The status the post is switched to.
+	 */
+	public function test_withdrawing_a_post_keeps_a_stale_copy_of_the_home_page( $status ) {
+		list( $post_id, $dir ) = $this->cached_post();
+		$root                  = $this->cache_files( home_url( '/' ), array( 'index-https.html', 'page/2/index-https.html' ) );
+
+		$this->hook_into_saves();
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => $status,
+			)
+		);
+
+		$this->assertDirectoryDoesNotExist( $dir );
+		$this->assertSame( array( 'index-https.html.needs-rebuild' ), $this->files_under( $root ) );
+	}
+
+	/**
 	 * Archives paginate under page/, so a numbered directory under one is
 	 * other content, here a child category with a numeric slug.
 	 */
