@@ -121,6 +121,18 @@ docker compose up -d
 pnpm test
 ```
 
+## Release notes for your PR
+
+Put the release note in your PR description, under a `### Release Notes` heading:
+
+```markdown
+### Release Notes
+
+* Fix: the cache size on the Contents page now shows the total, not the last file.
+```
+
+The release script copies that section into the changelog. A PR without the heading is listed by its title. A PR with the heading but nothing under it is left out, which suits changes no site owner sees. There is no changelog file to add.
+
 ## Releases
 
 Releases use a two-phase flow: you prepare a PR locally, edit the changelog in the PR, and merging it deploys automatically. The shipped plugin is built from an allow-list: `ship_paths` in `scripts/build-plugin.sh` is the single source of truth for which files are packaged, so a newly-added dev file can never leak into the release unless it is explicitly added there.

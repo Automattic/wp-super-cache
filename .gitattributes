@@ -9,5 +9,4 @@ phpunit.*.xml.dist export-ignore
 .phpcs.*           export-ignore
 .eslintignore      export-ignore
 eslint.config.mjs  export-ignore
-changelog/         export-ignore
 w.org-assets/      export-ignore
