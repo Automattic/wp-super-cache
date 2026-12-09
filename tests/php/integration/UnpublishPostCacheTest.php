@@ -126,8 +126,9 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A published post's cached page, its compressed copy, and the other pages
-	 * cached under it: feed, embed, AMP, a second page and a comment page.
+	 * A published post's cached page, its compressed copy, the wp-cache page and
+	 * meta file served to logged-in visitors and when supercache is off, and the
+	 * other pages cached under it: feed, embed, AMP, a second page and a comment page.
 	 *
 	 * @return array{0:int,1:string} Post ID and the post's cache directory.
 	 */
@@ -143,6 +144,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 			array(
 				'index-https.html',
 				'index-https.html.gz',
+				'wp-cache-0123abcd.php',
+				'meta-wp-cache-0123abcd.php',
 				'feed/index.html',
 				'embed/index-https.html',
 				'amp/index-https.html',
