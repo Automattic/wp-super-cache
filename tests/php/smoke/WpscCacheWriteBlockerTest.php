@@ -43,7 +43,25 @@ class WpscCacheWriteBlockerTest extends TestCase {
 			'uppercase install folder'       => array( '/Blog/foo/' ),
 			'uppercase permalink base'       => array( '/News/hello-world/' ),
 			'segment starting with a dot'    => array( '/.well-known/foo/' ),
+			// Sites without mod_rewrite. These write legacy files only.
+			'index.php permalink'            => array( '/index.php/foo/' ),
+			'index.php in the query'         => array( '/?s=a/index.phpb' ),
+			'index.php and parentheses'      => array( '/index.php/search/x()/' ),
 		);
+	}
+
+	/**
+	 * The supercache folder drops "index.php", so /index.php/foo/ would share the
+	 * folder of /foo/. Those URIs use only legacy files, keyed by the whole URI.
+	 */
+	public function test_index_php_uris_may_not_use_supercache(): void {
+		$this->assertFalse( wpsc_uri_may_use_supercache( '/index.php/foo/' ) );
+		$this->assertFalse( wpsc_uri_may_use_supercache( '/index.php' ) );
+		// The folder is lowercased before "index.php" is dropped.
+		$this->assertFalse( wpsc_uri_may_use_supercache( '/Index.php/foo/' ) );
+		$this->assertTrue( wpsc_uri_may_use_supercache( '/foo/' ) );
+		// Only the path names the folder.
+		$this->assertTrue( wpsc_uri_may_use_supercache( '/foo/?r=/index.php' ) );
 	}
 
 	/**
@@ -75,9 +93,10 @@ class WpscCacheWriteBlockerTest extends TestCase {
 		return array(
 			// Cut from the cache key and folder, but WordPress routes on it.
 			'fragment in the path'      => array( '/#/feed/', '/#/feed/', '/#/feed/', 'fragment' ),
-			// The legacy key turns every /index.php into /, even in the query.
-			'index.php in the path'     => array( '/index.php/foo/', '/index.php/foo/', '/index.php/foo/', 'index-php' ),
-			'index.php in the query'    => array( '/?s=a/index.phpb', '/?s=a/index.phpb', '/?s=a/index.phpb', 'index-php' ),
+			// The supercache folder drops "index.php" that doesn't follow a slash too.
+			'index.php inside a slug'   => array( '/fooindex.php/', '/fooindex.php/', '/fooindex.php/', 'path' ),
+			// /index.php in the query doesn't change the folder, so the path is still checked.
+			'index.php only in a query' => array( '/foo()/?r=/index.php', '/foo()/?r=/index.php', '/foo()/?r=/index.php', 'path' ),
 			// esc_url_raw() removed the newline, so the key is the one for ?feed=rss2.
 			'URI changed by sanitizing' => array( "/?feed\n=rss2", "/?feed\n=rss2", '/?feed=rss2', 'sanitized' ),
 			// Only query brackets are known to render the same page when encoded.

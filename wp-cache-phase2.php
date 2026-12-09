@@ -61,7 +61,7 @@ function get_wp_cache_key( $url = false ) {
 	return do_cacheaction(
 		'wp_cache_key',
 		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
-		wp_cache_check_mobile( $WPSC_HTTP_HOST . $server_port . preg_replace( '/#.*$/', '', str_replace( '/index.php', '/', $url ) ) . $wp_cache_gzip_encoding . wp_cache_get_cookies_values() . '-' . wpsc_get_accept_header() . $accept_tag )
+		wp_cache_check_mobile( $WPSC_HTTP_HOST . $server_port . preg_replace( '/#.*$/', '', $url ) . $wp_cache_gzip_encoding . wp_cache_get_cookies_values() . '-' . wpsc_get_accept_header() . $accept_tag )
 	);
 }
 
@@ -259,15 +259,16 @@ function wp_cache_serve_cache_file() {
 		global $wpsc_save_headers;
 		global $cache_max_time;
 		// last chance, check if a supercache file exists. Just in case .htaccess rules don't work on this host
-		$file = get_current_url_supercache_dir() . supercache_filename();
+		$file               = get_current_url_supercache_dir() . supercache_filename();
+		$supercache_blocker = wpsc_supercache_blocker();
 		if ( false == file_exists( $file ) ) {
 			wp_cache_debug( "No Super Cache file found for current URL: $file" );
 			return false;
 		} elseif ( wpsc_is_get_query() ) {
 			wp_cache_debug( 'GET array not empty. Cannot serve a supercache file. ' . wpsc_dump_get_request() );
 			return false;
-		} elseif ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
-			wp_cache_debug( 'Host has a port. Cannot serve a supercache file.' );
+		} elseif ( '' !== $supercache_blocker ) {
+			wp_cache_debug( "$supercache_blocker. Cannot serve a supercache file." );
 			return false;
 		} elseif ( wp_cache_get_cookies_values() != '' ) {
 			wp_cache_debug( 'Cookies found. Cannot serve a supercache file. ' . wp_cache_get_cookies_values() );
@@ -1147,7 +1148,7 @@ function wpsc_supercache_dir_for_url( $url ) {
 	$url_info = wp_parse_url( (string) $url );
 	$path     = isset( $url_info['path'] ) ? $url_info['path'] : '/';
 
-	return get_supercache_dir() . wpsc_normalize_uri_case( $path );
+	return get_supercache_dir() . wpsc_supercache_folder_path( $path );
 }
 
 function get_current_url_supercache_dir( $post_id = 0 ) {
@@ -1701,9 +1702,10 @@ function wpsc_delete_url_cache( $url ) {
 		wp_cache_debug( 'wpsc_delete_url_cache: URL contains the character "?". Not deleting URL: ' . $url );
 		return false;
 	}
-	// $url is a WordPress-generated permalink, so its percent escapes are
-	// lowercase while the directory on disk has them uppercased. See #1081.
-	$dir = wpsc_normalize_uri_case( str_replace( get_option( 'home' ), '', $url ) );
+	// $url is a WordPress-generated permalink, so it can differ from the folder
+	// on disk: its percent escapes are lowercase (#1081) and it may contain
+	// /index.php/, which the folder name drops.
+	$dir = wpsc_supercache_folder_path( str_replace( get_option( 'home' ), '', $url ) );
 	if ( $dir != '' ) {
 		$supercachedir = get_supercache_dir();
 		wpsc_rebuild_files( $supercachedir . $dir );
@@ -2796,13 +2798,14 @@ function wp_cache_get_ob( &$buffer ) {
 
 	$home_url = parse_url( trailingslashit( get_bloginfo( 'url' ) ) );
 
-	$dir           = get_current_url_supercache_dir();
-	$supercachedir = $cache_path . 'supercache/' . preg_replace( '/:.*$/', '', $home_url['host'] );
+	$dir                = get_current_url_supercache_dir();
+	$supercachedir      = $cache_path . 'supercache/' . preg_replace( '/:.*$/', '', $home_url['host'] );
+	$supercache_blocker = wpsc_supercache_blocker();
 	if ( wpsc_is_get_query() || isset( $wp_super_cache_query['is_feed'] ) || ( $super_cache_enabled == true && is_dir( substr( $supercachedir, 0, -1 ) . '.disabled' ) ) ) {
 		wp_cache_debug( 'Supercache disabled: GET or feed detected or disabled by config.', 2 );
 		$super_cache_enabled = false;
-	} elseif ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
-		wp_cache_debug( 'Supercache disabled: Host has a port.', 2 );
+	} elseif ( '' !== $supercache_blocker ) {
+		wp_cache_debug( "Supercache disabled: $supercache_blocker.", 2 );
 		$super_cache_enabled = false;
 	}
 
@@ -4239,8 +4242,21 @@ function wpsc_is_valid_http_host( $host ) {
  * @return string
  */
 function wpsc_clean_supercache_path( $uri ) {
-	$uri = wpsc_normalize_uri_case( $uri );
-	return wpsc_deep_replace( array( '..', '\\', 'index.php' ), preg_replace( '/[ <>\'\"\r\n\t\(\)]/', '', preg_replace( '/(\?.*)?(#.*)?$/', '', $uri ) ) );
+	return wpsc_supercache_folder_path( preg_replace( '/(\?.*)?(#.*)?$/', '', $uri ) );
+}
+
+/**
+ * Turns a URL path into the path of its supercache folder, for deleting it.
+ *
+ * Does what wpsc_clean_supercache_path() does apart from dropping the query, so
+ * a path that still has one names a folder that doesn't exist, and deleting it
+ * removes nothing.
+ *
+ * @param string $path URL path, which may start with a hostname.
+ * @return string
+ */
+function wpsc_supercache_folder_path( $path ) {
+	return wpsc_deep_replace( array( '..', '\\', 'index.php' ), preg_replace( '/[ <>\'\"\r\n\t\(\)]/', '', wpsc_normalize_uri_case( $path ) ) );
 }
 
 /**
@@ -4252,23 +4268,19 @@ function wpsc_clean_supercache_path( $uri ) {
  * request could write a file that is later served to visitors of a different
  * URL, so only a URI already in its normalized form may write.
  *
- * Serving is not gated. A visitor on an odd URL who is served the canonical page
- * gets what its canonical URL shows.
+ * Serving is not gated here; wpsc_supercache_blocker() gates supercache reads.
+ * A visitor on an odd URL who is served the canonical page gets what its
+ * canonical URL shows.
  *
  * @param string $raw_uri    Request URI as received, before tracking parameters are removed.
  * @param string $uri        Request URI after tracking parameters are removed, before sanitizing.
  * @param string $stored_uri Request URI that the cache key and folder are built from.
- * @return string The rule that refuses the write ('fragment', 'index-php', 'sanitized' or 'path'), or '' if it may write.
+ * @return string The rule that refuses the write ('fragment', 'sanitized' or 'path'), or '' if it may write.
  */
 function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
 	// Removing tracking parameters drops a fragment, so look at the URI as received.
 	if ( false !== strpos( $raw_uri, '#' ) ) {
 		return 'fragment';
-	}
-
-	// The legacy key turns every /index.php into /, wherever it is in the URI.
-	if ( false !== strpos( $uri, '/index.php' ) ) {
-		return 'index-php';
 	}
 
 	// esc_url_raw() encodes [ and ] in the query (?filter[color]=red). PHP
@@ -4282,16 +4294,50 @@ function wpsc_cache_write_blocker( $raw_uri, $uri, $stored_uri ) {
 	// The folder is named after the cleaned-up path, then repeated slashes are
 	// collapsed and "." segments are resolved. Case is left out of the
 	// comparison: the folder is lowercased, and WordPress routes paths
-	// case-insensitively.
+	// case-insensitively. A URI that can't use supercache never writes a
+	// supercache file, so its folder name can't collide; its legacy meta file
+	// still goes in that folder, so purging the clean path clears it too.
 	$path = preg_replace( '/\?.*$/s', '', $uri );
 	if (
 		false !== strpos( $path, '//' ) ||
 		preg_match( '#(^|/)\.(/|$)#', $path ) ||
-		wpsc_clean_supercache_path( $path ) !== wpsc_normalize_uri_case( $path )
+		( wpsc_uri_may_use_supercache( $path ) && wpsc_clean_supercache_path( $path ) !== wpsc_normalize_uri_case( $path ) )
 	) {
 		return 'path';
 	}
 
+	return '';
+}
+
+/**
+ * Whether a request URI may read or write supercache files.
+ *
+ * The supercache folder drops "index.php", so /index.php/foo/ would share the
+ * folder of /foo/. Those URIs, as on sites with /index.php/ permalinks, use
+ * only legacy files, whose key has the whole URI. Only the path names the
+ * folder, and the folder is lowercased before "index.php" is dropped.
+ *
+ * @param string $uri Request URI.
+ * @return bool
+ */
+function wpsc_uri_may_use_supercache( $uri ) {
+	return false === stripos( preg_replace( '/\?.*$/s', '', $uri ), '/index.php' );
+}
+
+/**
+ * Says why this request may not read or write supercache files, if it may not.
+ *
+ * Such a request still uses legacy files, whose key has the whole Host and URI.
+ *
+ * @return string The reason, or '' if it may.
+ */
+function wpsc_supercache_blocker() {
+	if ( ! wpsc_host_may_use_supercache( $GLOBALS['WPSC_HTTP_HOST'] ?? '' ) ) {
+		return 'Host has a port';
+	}
+	if ( ! wpsc_uri_may_use_supercache( (string) ( $GLOBALS['wpsc_unsanitized_request_uri'] ?? '' ) ) ) {
+		return 'URI has /index.php';
+	}
 	return '';
 }
 

@@ -30,9 +30,9 @@ class WP_Super_Cache_Rest_Delete_Cache extends WP_REST_Controller {
 				return new WP_Error( 'invalid_url', __( 'Not a path this cache can delete.', 'wp-super-cache' ), array( 'status' => 400 ) );
 			}
 
-			// The caller sends whatever spelling it has, but the directory on disk
-			// is lowercase with the percent escapes uppercased. See #1081.
-			$directory = $cache_path . 'supercache/' . wpsc_normalize_uri_case( $url );
+			// The caller sends whatever spelling it has; turn it into the folder the
+			// page was written to. See #1081.
+			$directory = $cache_path . 'supercache/' . wpsc_supercache_folder_path( $url );
 			wpsc_delete_files( $directory );
 			prune_super_cache( $directory . '/page', true );
 

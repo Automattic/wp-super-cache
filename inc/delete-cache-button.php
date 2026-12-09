@@ -158,8 +158,8 @@ function wpsc_delete_cache_directory() {
 	}
 
 	// $req_path comes from the browser's REQUEST_URI, so its case is whatever the
-	// visitor's browser sent. Normalise it to the spelling on disk. See #1081.
-	$path = realpath( trailingslashit( get_supercache_dir() . wpsc_normalize_uri_case( str_replace( '..', '', preg_replace( '/:.*$/', '', $req_path ) ) ) ) );
+	// visitor's browser sent. Turn it into the folder the page was written to. See #1081.
+	$path = realpath( trailingslashit( get_supercache_dir() . wpsc_supercache_folder_path( preg_replace( '/:.*$/', '', $req_path ) ) ) );
 
 	if ( $path ) {
 		if ( isset( $_POST['admin'] ) && (int) $_POST['admin'] === 1 ) {
