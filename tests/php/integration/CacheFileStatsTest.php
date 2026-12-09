@@ -151,6 +151,26 @@ class CacheFileStatsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Totals the size of every file per cache type in wpsc_dirsize(), not
+	 * just the size of the last file scanned.
+	 */
+	public function test_wpsc_dirsize_totals_file_sizes() {
+		$dir = $this->make_cache_dir(
+			array(
+				'index.html'       => 0,
+				'other.html'       => 0,
+				'wp-cache-abc.php' => 0,
+				'wp-cache-def.php' => 0,
+			)
+		);
+
+		$sizes = wpsc_dirsize( $dir, wpsc_generate_sizes_array() );
+
+		$this->assertSame( 200, $sizes['supercache']['fsize'], 'two 100-byte supercache files' );
+		$this->assertSame( 200, $sizes['wpcache']['fsize'], 'two 100-byte wpcache files' );
+	}
+
+	/**
 	 * Characterizes wpsc_dirsize() with preload on: supercache files are kept
 	 * fresh (never counted as expired) regardless of age.
 	 */
