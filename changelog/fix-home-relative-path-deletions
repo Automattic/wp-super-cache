@@ -1,0 +1,4 @@
+Significance: patch
+Type: fixed
+
+Cache deletion: find the cached page of a post, term or archive URL whatever its scheme, as the home pages already are.
