@@ -1705,7 +1705,7 @@ function wpsc_delete_url_cache( $url ) {
 	// $url is a WordPress-generated permalink, so it can differ from the folder
 	// on disk: its percent escapes are lowercase (#1081) and it may contain
 	// /index.php/, which the folder name drops.
-	$dir = wpsc_supercache_folder_path( str_replace( get_option( 'home' ), '', $url ) );
+	$dir = wpsc_supercache_folder_path( wpsc_home_relative_path_or_replace( $url ) );
 	if ( $dir != '' ) {
 		$supercachedir = get_supercache_dir();
 		wpsc_rebuild_files( $supercachedir . $dir );
@@ -3765,7 +3765,7 @@ function wp_cache_post_id_gc( $post_id, $all = 'all' ) {
 	// Normalised so the gc_cache payload below is spelled the same way
 	// wp_cache_post_change() spells it. Consumers build a supercache path out of
 	// it, so the two firing sites disagreeing is a bug of its own. See #1081.
-	$permalink = wpsc_normalize_uri_case( trailingslashit( str_replace( get_option( 'home' ), '', get_permalink( $post_id ) ) ) );
+	$permalink = wpsc_normalize_uri_case( trailingslashit( wpsc_home_relative_path_or_replace( get_permalink( $post_id ) ) ) );
 	if ( str_contains( $permalink, '?' ) ) {
 		wp_cache_debug( 'wp_cache_post_id_gc: NOT CLEARING CACHE. Permalink has a "?". ' . $permalink );
 		return false;
@@ -3870,6 +3870,19 @@ function wpsc_home_relative_path( $url ) {
 	}
 
 	return trailingslashit( '/' . ltrim( $path, '/' ) );
+}
+
+/**
+ * The path of a URL of the site relative to its home, as wpsc_home_relative_path() finds it whatever the scheme of
+ * the URL, or the URL with the home option removed when it can't (a query string, another host), as before.
+ *
+ * @param string|false $url The URL, usually a permalink.
+ * @return string
+ */
+function wpsc_home_relative_path_or_replace( $url ) {
+	$path = wpsc_home_relative_path( $url );
+
+	return false !== $path ? $path : str_replace( get_option( 'home' ), '', (string) $url );
 }
 
 function wp_cache_post_change( $post_id ) {
@@ -3998,7 +4011,7 @@ function wp_cache_post_change( $post_id ) {
 						continue;
 					}
 					if ( $post_id > 0 && $meta ) {
-						$permalink = wpsc_normalize_uri_case( trailingslashit( str_replace( get_option( 'home' ), '', get_permalink( $post_id ) ) ) );
+						$permalink = wpsc_normalize_uri_case( trailingslashit( wpsc_home_relative_path_or_replace( get_permalink( $post_id ) ) ) );
 						if ( $meta['blog_id'] == $blog_id && ( ( $all == true && ! $meta['post'] ) || $meta['post'] == $post_id ) ) {
 							wp_cache_debug( "Post change: deleting post wp-cache files for {$meta[ 'uri' ]}: $file", 4 );
 							@unlink( $blog_cache_dir . 'meta/' . $file );
