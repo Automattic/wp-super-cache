@@ -241,20 +241,21 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A private post's cached category archive, and the post itself.
+	 * A post filed in a category whose archive is cached.
 	 *
+	 * @param string   $status The post's status.
+	 * @param string[] $files  Files to cache under the archive.
 	 * @return array{0:int,1:string} Post ID and the archive's cache directory.
 	 */
-	private function private_post_with_cached_archive() {
-		$term_id = self::factory()->category->create( array( 'slug' => 'private-news' ) );
+	private function post_with_cached_archive( $status, array $files = array( 'index-https.html' ) ) {
+		$term_id = self::factory()->category->create( array( 'slug' => 'news' ) );
 		$post_id = self::factory()->post->create(
 			array(
-				'post_name'     => 'private-post',
-				'post_status'   => 'private',
+				'post_status'   => $status,
 				'post_category' => array( $term_id ),
 			)
 		);
-		$archive = $this->cache_files( get_term_link( $term_id, 'category' ), array( 'index-https.html' ) );
+		$archive = $this->cache_files( get_term_link( $term_id, 'category' ), $files );
 
 		return array( $post_id, $archive );
 	}
@@ -264,7 +265,7 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	 * archives. Withdrawing it deletes its own pages and leaves the archives cached.
 	 */
 	public function test_withdrawing_a_private_post_keeps_its_category_archive() {
-		list( $post_id, $archive ) = $this->private_post_with_cached_archive();
+		list( $post_id, $archive ) = $this->post_with_cached_archive( 'private' );
 		$dir                       = $this->cache_files( get_permalink( $post_id ), array( 'index-https.html' ) );
 
 		$this->hook_into_saves();
@@ -286,9 +287,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	 * so saving a private post must clear those.
 	 */
 	public function test_saving_a_private_post_clears_its_category_archive_for_logged_in_visitors() {
-		list( $post_id, $archive ) = $this->private_post_with_cached_archive();
-		$name                      = 'wp-cache-' . md5( 'private-news-archive' ) . '.php';
-		$this->cache_files( get_term_link( 'private-news', 'category' ), array( $name, 'meta-' . $name ) );
+		$name                      = 'wp-cache-' . md5( 'news-archive' ) . '.php';
+		list( $post_id, $archive ) = $this->post_with_cached_archive( 'private', array( $name, 'meta-' . $name ) );
 
 		$this->hook_into_saves();
 
@@ -331,30 +331,11 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A published post's cached category archive, and the post itself.
-	 *
-	 * @param string[] $files Files to cache under the archive.
-	 * @return array{0:int,1:string} Post ID and the archive's cache directory.
-	 */
-	private function published_post_with_cached_archive( array $files ) {
-		$term_id = self::factory()->category->create( array( 'slug' => 'withdrawn-news' ) );
-		$post_id = self::factory()->post->create(
-			array(
-				'post_status'   => 'publish',
-				'post_category' => array( $term_id ),
-			)
-		);
-		$archive = $this->cache_files( get_term_link( $term_id, 'category' ), $files );
-
-		return array( $post_id, $archive );
-	}
-
-	/**
 	 * The archive is still live and gets rebuilt, so it keeps a stale copy to
 	 * serve meanwhile, as on an edit, rather than going cold.
 	 */
 	public function test_withdrawing_a_post_keeps_a_stale_copy_of_its_category_archive() {
-		list( $post_id, $archive ) = $this->published_post_with_cached_archive( array( 'index-https.html' ) );
+		list( $post_id, $archive ) = $this->post_with_cached_archive( 'publish' );
 
 		$this->hook_into_saves();
 
@@ -399,7 +380,7 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	 * other content, here a child category with a numeric slug.
 	 */
 	public function test_withdrawing_a_post_keeps_the_cached_pages_under_its_archive() {
-		list( $post_id, $archive ) = $this->published_post_with_cached_archive( array( '2024/index-https.html' ) );
+		list( $post_id, $archive ) = $this->post_with_cached_archive( 'publish', array( '2024/index-https.html' ) );
 
 		$this->hook_into_saves();
 

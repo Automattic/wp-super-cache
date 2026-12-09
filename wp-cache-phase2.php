@@ -1719,41 +1719,18 @@ function wpsc_page_subdirs( $page_dir ) {
 	return $subdirs;
 }
 
-/**
- * A URL's cache directory, relative to the supercache directory.
- *
- * @param string $url The page's URL.
- * @return string|false False if the URL can't be mapped to a cache directory.
- */
-function wpsc_url_cache_dir( $url ) {
+function wpsc_delete_url_cache( $url ) {
 	if ( str_contains( $url, '?' ) ) {
-		wp_cache_debug( 'wpsc_url_cache_dir: URL contains the character "?". Not deleting URL: ' . $url );
+		wp_cache_debug( 'wpsc_delete_url_cache: URL contains the character "?". Not deleting URL: ' . $url );
 		return false;
 	}
 	// $url is a WordPress-generated permalink, so it can differ from the folder
 	// on disk: its percent escapes are lowercase (#1081) and it may contain
 	// /index.php/, which the folder name drops.
 	$dir = wpsc_supercache_folder_path( str_replace( get_option( 'home' ), '', $url ) );
-	return '' !== $dir ? $dir : false;
-}
-
-/**
- * Clear the cached pages of a URL.
- *
- * @param string $url    The page's URL.
- * @param bool   $delete True to delete the page, for a page that won't be rebuilt.
- *                       False to keep stale copies (.needs-rebuild) to serve while it is.
- * @return bool False if the URL can't be mapped to a cache directory.
- */
-function wpsc_delete_url_cache( $url, $delete = false ) {
-	$dir = wpsc_url_cache_dir( $url );
-	if ( false !== $dir ) {
+	if ( '' !== $dir ) {
 		$supercachedir = get_supercache_dir();
-		if ( $delete ) {
-			wpsc_delete_files( $supercachedir . $dir );
-		} else {
-			wpsc_rebuild_files( $supercachedir . $dir );
-		}
+		wpsc_rebuild_files( $supercachedir . $dir );
 		prune_super_cache( $supercachedir . $dir . '/page', true );
 		return true;
 	} else {
@@ -3807,12 +3784,9 @@ function wpsc_post_transition( $new_status, $old_status, $post ) {
 	}
 
 	global $wpsc_withdrawn_permalinks;
-	if ( ! empty( $wpsc_withdrawn_permalinks[ $post->ID ] ) ) {
-		$post_url = $wpsc_withdrawn_permalinks[ $post->ID ];
-		unset( $wpsc_withdrawn_permalinks[ $post->ID ] );
-	} else {
-		$post_url = wpsc_get_published_permalink( $post ); // Not saved through wp_insert_post().
-	}
+	// Not remembered when the post wasn't saved through wp_insert_post().
+	$post_url = ! empty( $wpsc_withdrawn_permalinks[ $post->ID ] ) ? $wpsc_withdrawn_permalinks[ $post->ID ] : wpsc_get_published_permalink( $post );
+	unset( $wpsc_withdrawn_permalinks[ $post->ID ] );
 
 	wp_cache_post_edit( $post->ID );
 	if ( empty( $post_url ) ) {
@@ -3845,18 +3819,21 @@ function wpsc_post_transition( $new_status, $old_status, $post ) {
  * @param string $url     The URL the post had while it was published.
  */
 function wpsc_delete_withdrawn_post_cache( $post_id, $url ) {
-	$homes   = wpsc_post_change_home_urls( $post_id );
-	$homes[] = get_option( 'home' ); // Even if a filter dropped it.
-	$is_home = in_array( untrailingslashit( $url ), array_map( 'untrailingslashit', $homes ), true );
+	$path = wpsc_home_relative_path( $url );
+	if ( false === $path ) {
+		wp_cache_debug( 'wpsc_delete_withdrawn_post_cache: not a URL on this site, skipping: ' . $url );
+		return;
+	}
+	$dir = get_supercache_dir() . ltrim( $path, '/' );
 
-	$dir = wpsc_url_cache_dir( $url );
-	if ( false !== $dir && ! $is_home ) {
-		foreach ( wpsc_page_subdirs( trailingslashit( get_supercache_dir() . $dir ) ) as $subdir ) {
+	if ( ! in_array( $path, wpsc_post_home_paths( $post_id ), true ) ) {
+		foreach ( wpsc_page_subdirs( $dir ) as $subdir ) {
 			wpsc_delete_files( $subdir );
 		}
 	}
 	// Last, so the directory is empty and can be removed.
-	wpsc_delete_url_cache( $url, true );
+	wpsc_delete_files( $dir );
+	prune_super_cache( $dir . 'page', true );
 }
 
 /* check if we want to clear out all cached files on post updates, otherwise call standard wp_cache_post_change() */
@@ -4036,6 +4013,26 @@ function wpsc_home_relative_path( $url ) {
 }
 
 /**
+ * The home pages that list a post, as paths from wpsc_home_relative_path().
+ *
+ * @param int $post_id The post.
+ * @return string[] Each path once, with the site root always included.
+ */
+function wpsc_post_home_paths( $post_id ) {
+	// The site root is always included, whatever the filter returns.
+	$paths = array( '/' => true );
+	foreach ( wpsc_post_change_home_urls( $post_id ) as $url ) {
+		$path = wpsc_home_relative_path( $url );
+		if ( false === $path ) {
+			wp_cache_debug( 'Post change: not a URL on this site, skipping: ' . ( is_string( $url ) ? $url : gettype( $url ) ) );
+			continue;
+		}
+		$paths[ $path ] = true;
+	}
+	return array_keys( $paths );
+}
+
+/**
  * Rebuild the home pages that list a post, and their later pages, keeping
  * stale copies to serve meanwhile.
  *
@@ -4044,19 +4041,7 @@ function wpsc_home_relative_path( $url ) {
  */
 function wpsc_rebuild_home_pages( $post_id, $root_page = true ) {
 	$dir = get_supercache_dir();
-
-	// The site root is always cleared, whatever the filter returns, and each
-	// path only once.
-	$permalinks = array( '/' => true );
-	foreach ( wpsc_post_change_home_urls( $post_id ) as $url ) {
-		$permalink = wpsc_home_relative_path( $url );
-		if ( false === $permalink ) {
-			wp_cache_debug( 'Post change: not a URL on this site, skipping: ' . ( is_string( $url ) ? $url : gettype( $url ) ) );
-			continue;
-		}
-		$permalinks[ $permalink ] = true;
-	}
-	foreach ( array_keys( $permalinks ) as $permalink ) {
+	foreach ( wpsc_post_home_paths( $post_id ) as $permalink ) {
 		$home_dir = $dir . ltrim( $permalink, '/' );
 		wp_cache_debug( 'Post change: deleting cache files in ' . $home_dir );
 		wpsc_rebuild_files( $home_dir );
