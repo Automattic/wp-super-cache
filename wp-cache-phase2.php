@@ -4029,6 +4029,9 @@ function wpsc_home_relative_path( $url ) {
 		$path = substr( $path, strlen( $home_path ) );
 	}
 
+	// Folder names drop /index.php/, which these permalinks have. See #1161.
+	$path = wpsc_supercache_folder_path( $path );
+
 	return trailingslashit( '/' . ltrim( $path, '/' ) );
 }
 
