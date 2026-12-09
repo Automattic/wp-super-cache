@@ -151,8 +151,8 @@ class CacheFileStatsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * wpsc_dirsize() must total the size of every file per cache type, not
-	 * keep the size of the last file scanned.
+	 * Totals the size of every file per cache type in wpsc_dirsize(), not
+	 * just the size of the last file scanned.
 	 */
 	public function test_wpsc_dirsize_totals_file_sizes() {
 		$dir = $this->make_cache_dir(

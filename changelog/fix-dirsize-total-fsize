@@ -1,4 +1,0 @@
-Significance: patch
-Type: fixed
-
-Fix the cache size on the Contents tab showing only the last file scanned instead of the total of all cached files.
