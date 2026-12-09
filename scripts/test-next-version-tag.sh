@@ -127,6 +127,11 @@ if OUTPUT=$(lint "$BASE_COMMIT"); then
 	fail "lint passed a hard-coded @since in code"
 fi
 
+# In CI a base ref that isn't there would otherwise pass every PR unchecked.
+if OUTPUT=$( cd "$TMP" && CI=true bash scripts/check-next-version-tag.sh origin/no-such-branch 2>&1 ); then
+	fail "lint passed in CI without a base ref to compare against: $OUTPUT"
+fi
+
 if [ "$FAILED" -eq 0 ]; then
 	echo "OK: next-version tooling"
 fi

@@ -23,6 +23,10 @@ BASE="${1:-origin/trunk}"
 
 if git rev-parse --verify --quiet "${BASE}^{commit}" >/dev/null 2>&1; then
 	RANGE="$(git merge-base "$BASE" HEAD 2>/dev/null || printf '%s' "$BASE")"
+elif [ -n "${CI:-}" ]; then
+	# In CI the base ref is always fetched; without it every PR would pass unchecked.
+	printf "::error::check-next-version-tag: base ref '%s' not found; nothing to compare against.\n" "$BASE"
+	exit 1
 else
 	echo "check-next-version-tag: base ref '$BASE' not found; nothing to diff." >&2
 	exit 0
