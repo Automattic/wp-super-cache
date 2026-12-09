@@ -1136,7 +1136,7 @@ function wpsc_supercache_dir_for_url( $url ) {
 	$url_info = wp_parse_url( (string) $url );
 	$path     = isset( $url_info['path'] ) ? $url_info['path'] : '/';
 
-	return get_supercache_dir() . wpsc_normalize_uri_case( $path );
+	return get_supercache_dir() . wpsc_supercache_folder_path( $path );
 }
 
 function get_current_url_supercache_dir( $post_id = 0 ) {
@@ -1690,9 +1690,10 @@ function wpsc_delete_url_cache( $url ) {
 		wp_cache_debug( 'wpsc_delete_url_cache: URL contains the character "?". Not deleting URL: ' . $url );
 		return false;
 	}
-	// $url is a WordPress-generated permalink, so its percent escapes are
-	// lowercase while the directory on disk has them uppercased. See #1081.
-	$dir = wpsc_normalize_uri_case( str_replace( get_option( 'home' ), '', $url ) );
+	// $url is a WordPress-generated permalink, so it can differ from the folder
+	// on disk: its percent escapes are lowercase (#1081) and it may contain
+	// /index.php/, which the folder name drops.
+	$dir = wpsc_supercache_folder_path( str_replace( get_option( 'home' ), '', $url ) );
 	if ( $dir != '' ) {
 		$supercachedir = get_supercache_dir();
 		wpsc_rebuild_files( $supercachedir . $dir );
@@ -4229,8 +4230,21 @@ function wpsc_is_valid_http_host( $host ) {
  * @return string
  */
 function wpsc_clean_supercache_path( $uri ) {
-	$uri = wpsc_normalize_uri_case( $uri );
-	return wpsc_deep_replace( array( '..', '\\', 'index.php' ), preg_replace( '/[ <>\'\"\r\n\t\(\)]/', '', preg_replace( '/(\?.*)?(#.*)?$/', '', $uri ) ) );
+	return wpsc_supercache_folder_path( preg_replace( '/(\?.*)?(#.*)?$/', '', $uri ) );
+}
+
+/**
+ * Turns a URL path into the path of its supercache folder, for deleting it.
+ *
+ * Does what wpsc_clean_supercache_path() does apart from dropping the query, so
+ * a path that still has one names a folder that doesn't exist, and deleting it
+ * removes nothing.
+ *
+ * @param string $path URL path, which may start with a hostname.
+ * @return string
+ */
+function wpsc_supercache_folder_path( $path ) {
+	return wpsc_deep_replace( array( '..', '\\', 'index.php' ), preg_replace( '/[ <>\'\"\r\n\t\(\)]/', '', wpsc_normalize_uri_case( $path ) ) );
 }
 
 /**
