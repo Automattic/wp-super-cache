@@ -40,6 +40,16 @@ function get_wp_cache_key( $url = false ) {
 	}
 	$server_port = isset( $_SERVER['SERVER_PORT'] ) ? intval( $_SERVER['SERVER_PORT'] ) : 0;
 
+	$url = preg_replace( '/#.*$/', '', $url );
+	// Nothing separates the URI from the gzip marker or cookie hash after it, so
+	// an ambiguous URI is made to end in a newline, which a real request URI
+	// can't contain. A URI already ending in a newline gets another, so it can't
+	// produce one of those keys. When the gzip marker is present it separates
+	// them already, so those keys are left alone.
+	if ( empty( $wp_cache_gzip_encoding ) && ( str_ends_with( $url, 'gzip' ) || preg_match( '/[0-9a-f]{32}$/', $url ) || str_ends_with( $url, "\n" ) ) ) {
+		$url .= "\n";
+	}
+
 	// Prepare a tag to include in the cache key if the request is anything other than text/html
 	$accept = wpsc_get_accept_header();
 	if ( $accept === 'text/html' ) {
@@ -843,11 +853,13 @@ function wp_cache_check_mobile( $cache_key ) {
 			return $cache_key . '-' . wp_cache_mobile_group( $user_agent );
 		}
 	}
+	// Hashed, so the visitor can't choose how their key ends. Phase 1 runs this
+	// before wp_unslash() exists, and the hash needs no sanitizing.
 	if ( isset( $_SERVER['HTTP_X_WAP_PROFILE'] ) ) {
-		return $cache_key . '-' . $_SERVER['HTTP_X_WAP_PROFILE'];
+		return $cache_key . '-' . md5( $_SERVER['HTTP_X_WAP_PROFILE'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 	}
 	if ( isset( $_SERVER['HTTP_PROFILE'] ) ) {
-		return $cache_key . '-' . $_SERVER['HTTP_PROFILE'];
+		return $cache_key . '-' . md5( $_SERVER['HTTP_PROFILE'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 	}
 
 	if ( isset( $wp_cache_mobile_prefixes ) ) {
