@@ -18,6 +18,13 @@ describe( 'compressed and uncompressed requests', () => {
 	} );
 
 	test( 'keep separate cache files', async () => {
+		// Without the plugin's compression in effect both requests use the same kind
+		// of key, and the test below would pass whether or not those keys are kept
+		// apart. The server may gzip responses itself, so check the plugin's marker.
+		expect( await loadPage( '/', { s: 'gzipcheck' }, compressed ) ).toContain(
+			'<!-- Compression = gzip -->'
+		);
+
 		const plain = await loadPage( '/', { s: 'foogzip' }, uncompressed );
 		expect( plain ).toContain( 'foogzip' );
 		expect( await loadPage( '/', { s: 'foogzip' }, uncompressed ) ).toBe( plain );
