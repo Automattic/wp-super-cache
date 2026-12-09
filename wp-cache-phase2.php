@@ -3904,11 +3904,9 @@ function wp_cache_post_edit( $post_id ) {
 		$action = current_filter();
 		wp_cache_debug( "wp_cache_post_edit: Clearing cache for post $post_id on {$action}", 2 );
 		wp_cache_post_change( $post_id );
-		// Supercache archives are only served to logged-out visitors, who never see
-		// a private post. wp_cache_post_change() cleared the logged-in copies.
-		if ( 'publish' === get_post_status( $post ) ) {
-			wpsc_delete_post_archives( $post_id ); // delete related archive pages.
-		}
+		// Private posts too: logged-in visitors who can read one see it on its
+		// archives, and their copies are kept in the archives' own folders.
+		wpsc_delete_post_archives( $post_id ); // delete related archive pages.
 	}
 }
 

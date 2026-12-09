@@ -87,7 +87,7 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 	 * @return string The page's cache directory.
 	 */
 	private function cache_files( $url, array $files ) {
-		$path = wpsc_normalize_uri_case( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+		$path = wpsc_clean_supercache_path( (string) wp_parse_url( $url, PHP_URL_PATH ) );
 		$dir  = trailingslashit( untrailingslashit( get_supercache_dir() ) . $path );
 
 		foreach ( $files as $file ) {
@@ -202,6 +202,27 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		$this->assertDirectoryDoesNotExist( $dir );
 	}
 
+	/**
+	 * On a site with /index.php/ permalinks the post's pages are cached in a
+	 * folder without "index.php" in its name, and served to logged-out visitors from there.
+	 */
+	public function test_withdrawing_a_post_deletes_its_cached_pages_on_index_php_permalinks() {
+		$this->set_permalink_structure( '/index.php/%postname%/' );
+		list( $post_id, $dir ) = $this->cached_post();
+		$this->assertStringContainsString( '/index.php/', get_permalink( $post_id ) );
+
+		$this->hook_into_saves();
+
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame( array(), $this->files_under( $dir ) );
+	}
+
 	/** The pages are cached under the old slug, so changing it in the same save must not hide them. */
 	public function test_withdrawing_a_post_and_changing_its_slug_deletes_the_old_pages() {
 		list( $post_id, $dir ) = $this->cached_post();
@@ -259,48 +280,15 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'index-https.html' ), $this->files_under( $archive ) );
 	}
 
-	/** Saving a private post isn't a withdrawal, and must not delete the archives it's filed under. */
-	public function test_saving_a_private_post_keeps_its_category_archive() {
-		list( $post_id, $archive ) = $this->private_post_with_cached_archive();
-
-		$this->hook_into_saves();
-
-		wp_update_post(
-			array(
-				'ID'           => $post_id,
-				'post_content' => 'Edited.',
-			)
-		);
-
-		$this->assertSame( array( 'index-https.html' ), $this->files_under( $archive ) );
-	}
-
 	/**
-	 * Logged-in visitors get wp-cache files, and one who can read private posts
-	 * sees the post on its archives, so a save must clear those.
+	 * Logged-in visitors get wp-cache files, kept in the archive's own supercache
+	 * folder, and one who can read private posts sees the post on its archives,
+	 * so saving a private post must clear those.
 	 */
 	public function test_saving_a_private_post_clears_its_category_archive_for_logged_in_visitors() {
-		list( $post_id ) = $this->private_post_with_cached_archive();
-		$uri             = wp_parse_url( home_url(), PHP_URL_HOST ) . '/category/private-news/';
-		$blog_dir        = $GLOBALS['blog_cache_dir'];
-		$name            = 'wp-cache-' . md5( $uri ) . '.php';
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
-		mkdir( $blog_dir . 'meta/', 0777, true );
-		$this->created_dirs[] = $blog_dir;
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
-		file_put_contents( $blog_dir . $name, '<?php die(); ?><html>cached</html>' );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
-		file_put_contents(
-			$blog_dir . 'meta/' . $name,
-			'<?php die(); ?>' . wp_json_encode(
-				array(
-					'uri'     => $uri,
-					'blog_id' => $GLOBALS['blog_id'],
-					'post'    => 0,
-					'key'     => $uri,
-				)
-			)
-		);
+		list( $post_id, $archive ) = $this->private_post_with_cached_archive();
+		$name                      = 'wp-cache-' . md5( 'private-news-archive' ) . '.php';
+		$this->cache_files( get_term_link( 'private-news', 'category' ), array( $name, 'meta-' . $name ) );
 
 		$this->hook_into_saves();
 
@@ -311,7 +299,8 @@ class UnpublishPostCacheTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertFileDoesNotExist( $blog_dir . $name );
+		$this->assertFileDoesNotExist( $archive . $name );
+		$this->assertFileDoesNotExist( $archive . 'meta-' . $name );
 	}
 
 	/**
