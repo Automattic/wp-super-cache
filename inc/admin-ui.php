@@ -79,7 +79,6 @@ add_action( 'wp_ajax_wpsc_install_plugin', 'wp_ajax_install_plugin' );
 function wp_cache_manager_error_checks() {
 	global $wp_cache_debug, $wp_cache_cron_check, $cache_enabled, $super_cache_enabled, $wp_cache_config_file, $wp_cache_mobile_browsers, $wp_cache_mobile_prefixes, $wp_cache_mobile_browsers, $wp_cache_mobile_enabled, $wp_cache_mod_rewrite;
 	global $dismiss_htaccess_warning, $dismiss_readable_warning, $dismiss_gc_warning, $wp_cache_shutdown_gc, $is_nginx;
-	global $htaccess_path;
 
 	if ( ! wpsupercache_site_admin() ) {
 		return false;
@@ -251,11 +250,7 @@ function wp_cache_manager_error_checks() {
 	}
 
 	if ( ! $is_nginx && function_exists( "is_main_site" ) && true == is_main_site() ) {
-		if ( ! isset( $htaccess_path ) ) {
-			$home_path = trailingslashit( get_home_path() );
-		} else {
-			$home_path = $htaccess_path;
-		}
+		$home_path = wpsc_get_rewrite_directory();
 
 		$scrules = implode( "\n", extract_from_markers( $home_path . '.htaccess', 'WPSuperCache' ) );
 		if (
