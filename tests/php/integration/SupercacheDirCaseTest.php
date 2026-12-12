@@ -255,4 +255,55 @@ class SupercacheDirCaseTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '/blog/hello-there/', $dir );
 		$this->assertStringNotContainsString( '/Blog/', $dir );
 	}
+
+	/**
+	 * A home URL with a port and a subdirectory keeps the subdirectory.
+	 *
+	 * get_supercache_dir() stripped the port with '/:.*$/', which also
+	 * removed the path after it: http://localhost:8888/blog resolved to
+	 * supercache/localhost/ while pages are written under
+	 * supercache/localhost/blog/, so deletions missed them. See #1164.
+	 */
+	public function test_supercache_dir_keeps_subdirectory_when_home_has_a_port() {
+		$home_with_port = static function () {
+			return 'http://localhost:8888/blog';
+		};
+		add_filter( 'option_home', $home_with_port, 20 );
+
+		try {
+			$dir = get_supercache_dir();
+		} finally {
+			remove_filter( 'option_home', $home_with_port, 20 );
+		}
+
+		$this->assertStringEndsWith( 'supercache/localhost/blog/', $dir );
+	}
+
+	/**
+	 * A port without a subdirectory is still stripped, and a subdirectory
+	 * without a port is still kept.
+	 */
+	public function test_supercache_dir_port_and_subdirectory_variants() {
+		$cases = array(
+			'http://localhost:8888'       => 'supercache/localhost/',
+			'http://localhost/blog'       => 'supercache/localhost/blog/',
+			'https://example.org:8443/'   => 'supercache/example.org/',
+			'https://example.org'         => 'supercache/example.org/',
+		);
+
+		foreach ( $cases as $home => $expected_suffix ) {
+			$filter = static function () use ( $home ) {
+				return $home;
+			};
+			add_filter( 'option_home', $filter, 20 );
+
+			try {
+				$dir = get_supercache_dir();
+			} finally {
+				remove_filter( 'option_home', $filter, 20 );
+			}
+
+			$this->assertStringEndsWith( $expected_suffix, $dir, $home );
+		}
+	}
 }

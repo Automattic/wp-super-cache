@@ -990,7 +990,13 @@ function get_supercache_dir( $blog_id = 0 ) {
 	} else {
 		$home = get_blog_option( $blog_id, 'home' );
 	}
-	return trailingslashit( apply_filters( 'wp_super_cache_supercachedir', $cache_path . 'supercache/' . trailingslashit( strtolower( preg_replace( '/:.*$/', '', str_replace( 'http://', '', str_replace( 'https://', '', $home ) ) ) ) ) ) );
+	// Strip only the port. The previous '/:.*$/' also removed everything
+	// after it, so a home URL with both a port and a subdirectory
+	// (http://localhost:8888/blog) lost the subdirectory segment and
+	// deletions built on this directory missed the cached pages, which
+	// the write side stores under supercache/localhost/blog/. See #1164.
+	$host_and_path = preg_replace( '/:\d+(?=\/|$)/', '', str_replace( 'http://', '', str_replace( 'https://', '', $home ) ) );
+	return trailingslashit( apply_filters( 'wp_super_cache_supercachedir', $cache_path . 'supercache/' . trailingslashit( strtolower( $host_and_path ) ) ) );
 }
 /**
  * Normalise a URI to the spelling used by supercache directory names.
