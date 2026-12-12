@@ -223,6 +223,36 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With no request URI, postload skips phase 2. Only init wires up the
+	 * invalidation hooks used when cron publishes a scheduled post. See #1166.
+	 */
+	public function test_scheduled_publish_clears_home_without_a_request_uri() {
+		$this->override_globals(
+			array(
+				'cache_enabled'        => true,
+				'wp_cache_request_uri' => '',
+			)
+		);
+		$this->assertFalse( wp_cache_postload() );
+		do_action( 'init' );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_status' => 'future',
+				'post_date'   => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
+			)
+		);
+		$this->assertSame( 'future', get_post_status( $post_id ) );
+		$home = $this->cache_page( '/' );
+		$this->assertFileExists( $home );
+
+		wp_publish_post( $post_id );
+
+		$this->assertSame( 'publish', get_post_status( $post_id ) );
+		$this->assertFileDoesNotExist( $home );
+	}
+
+	/**
 	 * The site's own home page is cleared on every post change. This is what
 	 * the plugin always did; it moved onto the filter's default list.
 	 */
