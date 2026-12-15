@@ -376,7 +376,12 @@ function wpsc_update_debug_settings() {
 		$wp_super_cache_front_page_clear = isset( $_POST[ 'wp_super_cache_front_page_clear' ] ) ? 1 : 0;
 		wp_cache_setting( 'wp_super_cache_front_page_clear', $wp_super_cache_front_page_clear );
 		if ( isset( $_POST[ 'wp_super_cache_front_page_text' ] ) ) {
-			$wp_super_cache_front_page_text = esc_html( preg_replace( '/[ <>\'\"\r\n\t\(\)\$\[\];#]/', '', $_POST[ 'wp_super_cache_front_page_text' ] ) );
+			/*
+			 * Keep the text as entered, spaces included: it is matched against the front page.
+			 * wp_cache_setting() writes it to the config file safely. It is HTML-escaped
+			 * because the check searches the page's HTML, where `&` appears as `&amp;`.
+			 */
+			$wp_super_cache_front_page_text = esc_html( sanitize_text_field( wp_unslash( $_POST['wp_super_cache_front_page_text'] ) ) );
 		} else {
 			$wp_super_cache_front_page_text = '';
 		}
