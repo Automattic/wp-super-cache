@@ -185,4 +185,48 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 		$this->assertSame( '203.0.113.5', $snapshot['wp_cache_debug_ip'] );
 		$this->assertSame( 'someuser', $snapshot['wp_cache_debug_username'] );
 	}
+
+	/**
+	 * The front page text is kept as entered, spaces included, so it can match
+	 * the front page.
+	 *
+	 * @dataProvider data_front_page_text
+	 *
+	 * @param string $posted   Text posted from the form, slashed as WordPress does.
+	 * @param string $expected Text stored in the setting and the config file.
+	 */
+	public function test_update_debug_settings_keeps_front_page_text( $posted, $expected ) {
+		$config = $this->make_config_file( array( "\$wp_super_cache_front_page_text = '';" ) );
+
+		$GLOBALS['wp_cache_debug_log']      = 'debug.php';
+		$GLOBALS['wp_cache_debug_username'] = 'someuser';
+
+		$_POST['wp_cache_debug']                  = '1';
+		$_POST['wp_super_cache_front_page_check'] = '1';
+		$_POST['wp_super_cache_front_page_text']  = $posted;
+
+		wpsc_update_debug_settings();
+
+		$this->assertSame( $expected, $GLOBALS['wp_super_cache_front_page_text'] );
+
+		// The config file holds the same value when it is read back.
+		$wp_super_cache_front_page_text = null;
+		include $config;
+		$this->assertSame( $expected, $wp_super_cache_front_page_text );
+	}
+
+	/**
+	 * Data provider for test_update_debug_settings_keeps_front_page_text().
+	 *
+	 * @return array[]
+	 */
+	public function data_front_page_text() {
+		return array(
+			'spaces'                  => array( 'auf unserer Seite', 'auf unserer Seite' ),
+			'characters once removed' => array( 'Suite #5 (Main St); $10 [sale]', 'Suite #5 (Main St); $10 [sale]' ),
+			'quotes'                  => array( addslashes( 'Rachel\'s "best" shop' ), 'Rachel&#039;s &quot;best&quot; shop' ),
+			'ampersand'               => array( 'Fish & Chips', 'Fish &amp; Chips' ),
+			'tags removed'            => array( '<strong>Welcome</strong> home', 'Welcome home' ),
+		);
+	}
 }
