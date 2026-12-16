@@ -6,8 +6,9 @@
  * With languages in directories, a Spanish post is listed on /es/, not on the
  * site root that wp_cache_post_change() clears by default. See #1122. With a
  * static front page, the posts page of that language, such as /es/noticias/,
- * is cleared too. Its author and category archives are cleared in Spanish even
- * when WP-Cron publishes it in the default language. See #1135.
+ * is cleared too. Its author and category archives are built in Spanish, with
+ * translated slugs, even when WP-Cron publishes it in the default language.
+ * See #1135.
  *
  * Uses only WPML's public filters, so it does nothing unless something answers
  * wpml_element_language_code. Besides WPML, plugins that implement WPML's
@@ -71,24 +72,42 @@ function wpsc_wpml_post_change_home_urls( $urls, $post_id, $page_for_posts ) {
 add_filter( 'wpsc_post_change_home_urls', 'wpsc_wpml_post_change_home_urls', 10, 3 );
 
 /**
- * Move an archive URL to the post's language.
+ * Switch to the post's language while its archive URLs are built.
  *
- * The URL was built in the current language, which is the default language
- * when WP-Cron publishes a scheduled post. See #1135. When the current
- * language is already the post's, as in the editor, the URL is left as it is
- * rather than converted again.
+ * WP-Cron publishes a scheduled post in the default language, and there
+ * the post's terms come back in that language, with their slugs. Building
+ * the URLs in the post's language gives its translated terms and slugs.
+ * See #1135.
  *
  * @since $$next-version$$
  *
- * @param string $url     Absolute URL.
- * @param int    $post_id The post that changed.
- * @return string
+ * @param int $post_id The post that changed.
  */
-function wpsc_wpml_post_purge_url( $url, $post_id ) {
-	$lang = wpsc_wpml_post_language( $post_id );
-	if ( ! $lang || apply_filters( 'wpml_current_language', null ) === $lang ) {
-		return $url;
+function wpsc_wpml_switch_to_post_language( $post_id ) {
+	global $wpsc_wpml_switch_back_to;
+
+	$wpsc_wpml_switch_back_to = null;
+	$lang                     = wpsc_wpml_post_language( $post_id );
+	$current                  = apply_filters( 'wpml_current_language', null );
+	if ( $lang && $current && $current !== $lang ) {
+		$wpsc_wpml_switch_back_to = $current;
+		wp_cache_debug( "wpsc_wpml_switch_to_post_language: building the archive URLs of post $post_id in $lang, not $current" );
+		do_action( 'wpml_switch_language', $lang );
 	}
-	return apply_filters( 'wpml_permalink', $url, $lang );
 }
-add_filter( 'wpsc_post_purge_url', 'wpsc_wpml_post_purge_url', 10, 2 );
+add_action( 'wpsc_build_post_archive_urls', 'wpsc_wpml_switch_to_post_language' );
+
+/**
+ * Switch back to the language wpsc_wpml_switch_to_post_language() left.
+ *
+ * @since $$next-version$$
+ */
+function wpsc_wpml_switch_back_language() {
+	global $wpsc_wpml_switch_back_to;
+
+	if ( $wpsc_wpml_switch_back_to ) {
+		do_action( 'wpml_switch_language', $wpsc_wpml_switch_back_to );
+		$wpsc_wpml_switch_back_to = null;
+	}
+}
+add_action( 'wpsc_post_archive_urls_built', 'wpsc_wpml_switch_back_language' );

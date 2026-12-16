@@ -3438,6 +3438,48 @@ function wpsc_delete_post_archives( $post ) {
 		return;
 	}
 
+	/**
+	 * Fires before the URLs of a post's archive pages are built.
+	 *
+	 * They are built in the current language, so a multilingual plugin can
+	 * switch to the post's language here and back on
+	 * wpsc_post_archive_urls_built. WP-Cron publishes a scheduled post in the
+	 * default language. See #1135.
+	 *
+	 * @since $$next-version$$
+	 *
+	 * @param int $post_id The post that changed.
+	 */
+	do_action( 'wpsc_build_post_archive_urls', $post->ID );
+	try {
+		$urls = wpsc_post_archive_urls( $post );
+	} finally {
+		/**
+		 * Fires after the URLs of a post's archive pages are built, even if
+		 * building them failed.
+		 *
+		 * @since $$next-version$$
+		 *
+		 * @param int $post_id The post that changed.
+		 */
+		do_action( 'wpsc_post_archive_urls_built', $post->ID );
+	}
+
+	foreach ( $urls as $url ) {
+		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of archive: ' . $url );
+		wpsc_delete_url_cache( $url );
+	}
+}
+
+/**
+ * Archive pages a post is listed on: its term, post type and author archives.
+ *
+ * @since $$next-version$$
+ *
+ * @param WP_Post $post The post.
+ * @return string[] Absolute URLs.
+ */
+function wpsc_post_archive_urls( $post ) {
 	$urls = array();
 
 	// Taxonomies - categories, tags, custom taxonomies
@@ -3482,34 +3524,7 @@ function wpsc_delete_post_archives( $post ) {
 		$urls[] = $author_url;
 	}
 
-	foreach ( $urls as $url ) {
-		/**
-		 * Filters an archive URL cleared because a post changed.
-		 *
-		 * The URL is built in the current language, so a multilingual plugin
-		 * can map it to the post's language here. See #1135. The post's own
-		 * permalink is already in its language and doesn't pass through this.
-		 *
-		 * @since $$next-version$$
-		 *
-		 * The URL must stay on this site's host, without a query string, or
-		 * the unfiltered URL is cleared instead.
-		 *
-		 * @param string $url     Absolute URL of an archive page the post is listed on.
-		 * @param int    $post_id The post that changed.
-		 */
-		$filtered = apply_filters( 'wpsc_post_purge_url', $url, $post->ID );
-		if ( $filtered !== $url ) {
-			if ( false === wpsc_home_relative_path( $filtered ) ) {
-				wp_cache_debug( 'wpsc_delete_post_archives: wpsc_post_purge_url returned something that is not a URL on this site, clearing ' . $url . ' instead of ' . ( is_string( $filtered ) ? $filtered : gettype( $filtered ) ) );
-			} else {
-				wp_cache_debug( 'wpsc_delete_post_archives: wpsc_post_purge_url mapped ' . $url . ' to ' . $filtered );
-				$url = $filtered;
-			}
-		}
-		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of archive: ' . $url );
-		wpsc_delete_url_cache( $url );
-	}
+	return $urls;
 }
 
 function wpsc_delete_cats_tags( $post ) {

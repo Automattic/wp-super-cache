@@ -11,6 +11,13 @@ class PostArchiveUrlsTest extends WP_UnitTestCase {
 	use Wpsc_Cache_Fixture;
 	use Wpsc_Language_Pages_Fixture;
 
+	/**
+	 * Language the fake WPML is in.
+	 *
+	 * @var string
+	 */
+	private $current_language;
+
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
 		self::establish_cache_path( 'wpsc-post-archive-urls-test' );
@@ -77,81 +84,84 @@ class PostArchiveUrlsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A plugin can move each archive URL of a post, and the moved URL is the
-	 * one cleared. This is what lets a multilingual plugin point the purge at
-	 * the post's language.
+	 * Stand in for WPML switching language: wpml_switch_language sets the
+	 * current language, the post's terms are adjusted to their translation in
+	 * that language, and author and term links get its directory.
+	 *
+	 * @param int            $post_id      Spanish post.
+	 * @param array<int,int> $translations English term ID for each Spanish term ID.
+	 * @param string         $current      Language the request starts in.
 	 */
-	public function test_archive_urls_go_through_the_purge_url_filter() {
-		$post_id = $this->make_post();
-		add_filter(
-			'wpsc_post_purge_url',
-			static function ( $url, $id ) use ( $post_id ) {
-				return $id === $post_id ? self::in_language( $url, 'es' ) : $url;
-			},
-			10,
-			2
-		);
-
-		$this->assert_spanish_archives_cleared( $post_id );
-	}
-
-	/**
-	 * A filter callback that returns something that isn't a URL on this site,
-	 * such as another language's domain or an array, doesn't stop the archive
-	 * being cleared or break the save. The URL it was given is cleared instead.
-	 */
-	public function test_archive_url_is_cleared_when_the_filter_returns_something_unusable() {
-		$post_id = $this->make_post();
-		foreach ( array( 'https://es.example.org/category/noticias/', array( 'not', 'a', 'url' ) ) as $unusable ) {
-			$filter = static function () use ( $unusable ) {
-				return $unusable;
-			};
-			add_filter( 'wpsc_post_purge_url', $filter );
-			$author   = $this->cache_page( '/author/ana/' );
-			$category = $this->cache_page( '/category/noticias/' );
-
-			wpsc_delete_post_archives( $post_id );
-
-			remove_filter( 'wpsc_post_purge_url', $filter );
-			$type = gettype( $unusable );
-			$this->assertFileDoesNotExist( $author, "The author archive was left in place when the filter returned a {$type}." );
-			$this->assertFileDoesNotExist( $category, "The category archive was left in place when the filter returned a {$type}." );
-			$this->remove_cache_fixtures();
-		}
-	}
-
-	/**
-	 * With WPML, a Spanish post clears the Spanish archives even when the
-	 * request runs in the default language, as WP-Cron does when it publishes
-	 * a scheduled post. Reported by the WPML team on #1123.
-	 */
-	public function test_wpml_spanish_post_clears_the_spanish_archives() {
-		$post_id = $this->make_post();
+	private function fake_wpml_switching( $post_id, array $translations, $current ) {
 		$this->fake_wpml( array( $post_id => 'es' ) );
-
-		$this->assert_spanish_archives_cleared( $post_id );
-	}
-
-	/**
-	 * Saving a Spanish post in the Spanish editor already builds Spanish
-	 * archive URLs, and they are cleared as they are. The wpml_permalink
-	 * stand-in adds /es/ even to a URL that has it, so converting them again
-	 * would fail this test.
-	 */
-	public function test_wpml_leaves_urls_alone_when_the_current_language_is_the_posts() {
-		$post_id = $this->make_post();
-		$this->fake_wpml( array( $post_id => 'es' ) );
+		$this->current_language = $current;
 		add_filter(
 			'wpml_current_language',
-			static function () {
-				return 'es';
+			function () {
+				return $this->current_language;
 			}
 		);
-		$to_spanish = static function ( $url ) {
-			return self::in_language( $url, 'es' );
+		add_action(
+			'wpml_switch_language',
+			function ( $lang ) {
+				$this->current_language = $lang;
+			}
+		);
+		add_filter(
+			'get_the_terms',
+			function ( $terms ) use ( $translations ) {
+				if ( 'en' !== $this->current_language || ! is_array( $terms ) ) {
+					return $terms;
+				}
+				foreach ( $terms as $i => $term ) {
+					if ( isset( $translations[ $term->term_id ] ) ) {
+						$terms[ $i ] = get_term( $translations[ $term->term_id ] );
+					}
+				}
+				return $terms;
+			}
+		);
+		$to_current = function ( $url ) {
+			return 'en' === $this->current_language ? $url : self::in_language( $url, $this->current_language );
 		};
-		add_filter( 'author_link', $to_spanish );
-		add_filter( 'term_link', $to_spanish );
+		add_filter( 'author_link', $to_current );
+		add_filter( 'term_link', $to_current );
+	}
+
+	/**
+	 * A Spanish post published by WP-Cron, which runs in English, clears its
+	 * Spanish author and category archives. The category's Spanish slug
+	 * differs from its English one, so the archive URL has to be built in
+	 * Spanish, not mapped afterward. Reported by the WPML team on #1136.
+	 */
+	public function test_wpml_cron_clears_the_spanish_archives_of_a_translated_category() {
+		$post_id = $this->make_post();
+		$news    = self::factory()->category->create( array( 'slug' => 'news' ) );
+		$this->fake_wpml_switching( $post_id, array( get_category_by_slug( 'noticias' )->term_id => $news ), 'en' );
+
+		$this->assert_spanish_archives_cleared( $post_id );
+	}
+
+	/**
+	 * The rest of the save runs in the language it started in.
+	 */
+	public function test_wpml_language_is_restored_after_clearing_archives() {
+		$post_id = $this->make_post();
+		$this->fake_wpml_switching( $post_id, array(), 'en' );
+
+		wpsc_delete_post_archives( $post_id );
+
+		$this->assertSame( 'en', $this->current_language );
+	}
+
+	/**
+	 * Saving a Spanish post in the Spanish editor clears the Spanish archives.
+	 * The wpml_permalink stand-in adds /es/ even to a URL that has it, so
+	 * converting the URLs again would fail this test.
+	 */
+	public function test_wpml_editor_save_clears_the_spanish_archives() {
+		$post_id = $this->make_post();
+		$this->fake_wpml_switching( $post_id, array(), 'es' );
 
 		$this->assert_spanish_archives_cleared( $post_id );
 	}
