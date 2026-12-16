@@ -3620,6 +3620,50 @@ function wpsc_delete_post_archives( $post ) {
 		return;
 	}
 
+	/**
+	 * Fires before the URLs of a post's archive pages are built.
+	 *
+	 * They are built in the current language, so a multilingual plugin can
+	 * switch to the post's language here and back on
+	 * wpsc_post_archive_urls_built. WP-Cron publishes a scheduled post in the
+	 * default language. See #1135.
+	 *
+	 * @since $$next-version$$
+	 *
+	 * @param int $post_id The post that changed.
+	 */
+	do_action( 'wpsc_build_post_archive_urls', $post->ID );
+	try {
+		$urls = wpsc_post_archive_urls( $post );
+	} finally {
+		/**
+		 * Fires after the URLs of a post's archive pages are built, even if
+		 * building them failed.
+		 *
+		 * @since $$next-version$$
+		 *
+		 * @param int $post_id The post that changed.
+		 */
+		do_action( 'wpsc_post_archive_urls_built', $post->ID );
+	}
+
+	foreach ( $urls as $url ) {
+		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of archive: ' . $url );
+		wpsc_delete_url_cache( $url );
+	}
+}
+
+/**
+ * Archive pages a post is listed on: its term, post type and author archives.
+ *
+ * @since $$next-version$$
+ *
+ * @param WP_Post $post The post.
+ * @return string[] Absolute URLs.
+ */
+function wpsc_post_archive_urls( $post ) {
+	$urls = array();
+
 	// Taxonomies - categories, tags, custom taxonomies
 	foreach ( get_object_taxonomies( $post, 'objects' ) as $taxonomy ) {
 
@@ -3639,8 +3683,7 @@ function wpsc_delete_post_archives( $post ) {
 				continue;
 			}
 
-			wpsc_delete_url_cache( $term_url );
-			wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of taxonomies: ' . $term_url );
+			$urls[] = $term_url;
 		}
 	}
 
@@ -3654,16 +3697,16 @@ function wpsc_delete_post_archives( $post ) {
 	}
 
 	if ( $archive_url ) {
-		wpsc_delete_url_cache( $archive_url );
-		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of post type archive: ' . $archive_url );
+		$urls[] = $archive_url;
 	}
 
 	// Author archive page
 	$author_url = get_author_posts_url( $post->post_author );
 	if ( $author_url ) {
-		wpsc_delete_url_cache( $author_url );
-		wp_cache_debug( 'wpsc_delete_post_archives: deleting cache of author archive: ' . $author_url );
+		$urls[] = $author_url;
 	}
+
+	return $urls;
 }
 
 function wpsc_delete_cats_tags( $post ) {
