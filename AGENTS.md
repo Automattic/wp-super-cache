@@ -27,7 +27,11 @@ Repeat both steps until only minor findings, or none, are left. Fix the bugs you
 
 Run `make test` and `make test-integration`, but passing tests aren't enough: try the fix on a running site before you ask for review, and again after changes from review. Reproduce the bug first, then check that the fix makes it go away. Say in the PR description what you tested and how.
 
-If the contributor asks for help testing, set up the site for them: `make up` starts WordPress in Docker at http://localhost:8888 (admin/password), with this checkout as the plugin. `make seed` adds test posts and pages, and `make wp CMD="..."` runs WP-CLI. Check `docker ps` first: if another project is using port 8888, start this one with `WP_ENV_PORT=8890 make up`. Then give them the steps to reproduce the bug and to check the fix.
+If the contributor asks for help testing, set up the site for them: `make up` starts WordPress in Docker at http://localhost:8888 (admin/password), with this checkout as the plugin. `make seed` adds test posts and pages, and `make wp CMD="..."` runs WP-CLI. Check `docker ps` first: if another project is using port 8888, start this one with `WP_ENV_PORT=8890 make up`.
+
+The site runs on a port, and a request whose Host has a port only gets legacy wp-cache files: no supercache files, and nothing served by mod_rewrite. To test supercache or expert mode, name the port after `make up`, with `make wp CMD="config set WPSC_SUPERCACHE_PORT 8888 --raw"` (or 8890). For expert mode, update the mod_rewrite rules after that, so they match the port. Without it, a fix to supercache files or the rewrite rules looks tested when it isn't.
+
+Then give them the steps to reproduce the bug and to check the fix.
 
 ### Triage labels
 
