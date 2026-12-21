@@ -21,29 +21,7 @@
 class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 
 	use Wpsc_Cache_Fixture;
-
-	/**
-	 * Fixture files written in directories that already existed, removed in
-	 * tear_down() along with any .needs-rebuild copy.
-	 *
-	 * @var string[]
-	 */
-	private $created_files = array();
-
-	/**
-	 * Topmost directories created by make_dir(), removed recursively in tear_down().
-	 *
-	 * @var string[]
-	 */
-	private $created_dirs = array();
-
-	/**
-	 * Contents of files that existed before write_file() overwrote them, put back
-	 * in tear_down(). Under wp-env the root fixture is the site's real cached home.
-	 *
-	 * @var array<string,string>
-	 */
-	private $backups = array();
+	use Wpsc_Language_Pages_Fixture;
 
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
@@ -76,79 +54,10 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 
 		// Only what this test made: the root fixture lives in the site's real
 		// supercache directory when running under wp-env.
-		foreach ( $this->created_files as $file ) {
-			foreach ( array( $file, $file . '.needs-rebuild' ) as $path ) {
-				if ( is_file( $path ) ) {
-					// phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture cleanup.
-					unlink( $path );
-				}
-			}
-		}
-		foreach ( $this->created_dirs as $dir ) {
-			if ( is_dir( $dir ) ) {
-				self::rmdir_recursive( $dir );
-			}
-		}
-		foreach ( $this->backups as $path => $content ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- restoring a file the test overwrote.
-			file_put_contents( $path, $content );
-		}
-		$this->created_files = array();
-		$this->created_dirs  = array();
-		$this->backups       = array();
+		$this->remove_cache_fixtures();
 
 		$this->set_permalink_structure( '' );
 		parent::tear_down();
-	}
-
-	/**
-	 * Create a directory, remembering the topmost one that did not exist.
-	 *
-	 * @param string $dir Directory to create.
-	 */
-	private function make_dir( $dir ) {
-		$top = untrailingslashit( $dir );
-		if ( is_dir( $top ) ) {
-			return;
-		}
-		while ( ! is_dir( dirname( $top ) ) ) {
-			$top = dirname( $top );
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
-		mkdir( $dir, 0777, true );
-		$this->created_dirs[] = $top;
-	}
-
-	/**
-	 * Write a file, remembering it for tear_down().
-	 *
-	 * @param string $file    Path.
-	 * @param string $content Contents.
-	 */
-	private function write_file( $file, $content ) {
-		foreach ( array( $file, $file . '.needs-rebuild' ) as $path ) {
-			if ( is_file( $path ) && ! isset( $this->backups[ $path ] ) ) {
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- backing up a file the test will overwrite.
-				$this->backups[ $path ] = file_get_contents( $path );
-			}
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_put_contents -- test fixture.
-		file_put_contents( $file, $content );
-		$this->created_files[] = $file;
-	}
-
-	/**
-	 * Write a cached index.html for a site-relative path, where the serving side
-	 * would have put it.
-	 *
-	 * @param string $path Path below the home URL, such as '/es/'.
-	 * @return string Path of the cached file.
-	 */
-	private function cache_page( $path ) {
-		$dir = trailingslashit( get_supercache_dir() . ltrim( $path, '/' ) );
-		$this->make_dir( $dir );
-		$this->write_file( $dir . 'index.html', '<html>cached</html>' );
-		return $dir . 'index.html';
 	}
 
 	/**
@@ -190,36 +99,6 @@ class PostChangeHomeUrlsTest extends WP_UnitTestCase {
 		update_option( 'page_on_front', $this->make_page( 'front' ) );
 		update_option( 'page_for_posts', $posts_page );
 		return $posts_page;
-	}
-
-	/**
-	 * Stand in for WPML's public filters, with English as the default language
-	 * and Spanish in the /es/ directory.
-	 *
-	 * @param array<int,string> $languages              Language code for each post ID; others are English.
-	 * @param bool              $default_in_a_directory Whether English lives in /en/ rather than at the root.
-	 */
-	private function fake_wpml( array $languages, $default_in_a_directory = false ) {
-		add_filter(
-			'wpml_element_language_code',
-			static function ( $lang, $args ) use ( $languages ) {
-				return isset( $languages[ $args['element_id'] ] ) ? $languages[ $args['element_id'] ] : 'en';
-			},
-			10,
-			2
-		);
-		add_filter(
-			'wpml_permalink',
-			static function ( $url, $lang ) use ( $default_in_a_directory ) {
-				if ( 'en' === $lang && ! $default_in_a_directory ) {
-					return $url;
-				}
-				$home = trailingslashit( get_option( 'home' ) );
-				return $home . $lang . '/' . substr( $url, strlen( $home ) );
-			},
-			10,
-			2
-		);
 	}
 
 	/**
