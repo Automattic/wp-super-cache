@@ -631,17 +631,19 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 			'wpsc_delete_log',
 		);
 
+		// wpsc_update_debug_settings() unslashes $_POST, so slash the values the
+		// same way WordPress slashes form submissions.
 		foreach( $settings as $setting ) {
 			if ( isset( $parameters[ $setting ] ) ) {
 				if ( $parameters[ $setting ] != false ) {
-					$_POST[ $setting ] = $parameters[ $setting ];
+					$_POST[ $setting ] = wp_slash( $parameters[ $setting ] );
 				}
 				$_POST[ 'wp_cache_debug' ] = 1;
 			} else {
 				if ( ! isset( $GLOBALS[ $setting ] ) ) {
 					$GLOBALS[ $setting ] = 0;
 				}
-				$_POST[ $setting ] = $GLOBALS[ $setting ];
+				$_POST[ $setting ] = wp_slash( $GLOBALS[ $setting ] );
 			}
 		}
 		global $valid_nonce;

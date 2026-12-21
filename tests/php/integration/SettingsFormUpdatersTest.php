@@ -187,8 +187,8 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The front page text is kept as entered, spaces included, so it can match
-	 * the front page.
+	 * The front page text keeps its spaces and other characters when it is
+	 * saved, and is stored HTML-escaped.
 	 *
 	 * @dataProvider data_front_page_text
 	 *
@@ -222,11 +222,42 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 	 */
 	public function data_front_page_text() {
 		return array(
-			'spaces'                  => array( 'auf unserer Seite', 'auf unserer Seite' ),
-			'characters once removed' => array( 'Suite #5 (Main St); $10 [sale]', 'Suite #5 (Main St); $10 [sale]' ),
-			'quotes'                  => array( addslashes( 'Rachel\'s "best" shop' ), 'Rachel&#039;s &quot;best&quot; shop' ),
-			'ampersand'               => array( 'Fish & Chips', 'Fish &amp; Chips' ),
-			'tags removed'            => array( '<strong>Welcome</strong> home', 'Welcome home' ),
+			'spaces'                        => array( 'auf unserer Seite', 'auf unserer Seite' ),
+			'characters once removed'       => array( 'Suite #5 (Main St); $10 [sale]', 'Suite #5 (Main St); $10 [sale]' ),
+			// Storage only: the front page check doesn't match quotes or & yet (see #1175).
+			'slashed quotes stored escaped' => array( addslashes( 'Rachel\'s "best" shop' ), 'Rachel&#039;s &quot;best&quot; shop' ),
+			'ampersand stored escaped'      => array( 'Fish & Chips', 'Fish &amp; Chips' ),
+			'tags removed'                  => array( '<strong>Welcome</strong> home', 'Welcome home' ),
 		);
+	}
+
+	/**
+	 * Saving debug settings through the REST API keeps backslashes in the
+	 * front page text, whether the text is sent in the request or kept from
+	 * the stored setting.
+	 */
+	public function test_rest_debug_settings_keep_backslashes_in_front_page_text() {
+		require_once __DIR__ . '/../../../rest/class.wp-super-cache-rest-update-settings.php';
+
+		$this->make_config_file( array( "\$wp_super_cache_front_page_text = '';" ) );
+
+		$GLOBALS['wp_cache_debug_log']      = 'debug.php';
+		$GLOBALS['wp_cache_debug_username'] = 'someuser';
+
+		$controller = new WP_Super_Cache_Rest_Update_Settings();
+
+		// Text sent in the request.
+		$controller->set_debug_settings(
+			array(
+				'wp_super_cache_front_page_check' => 1,
+				'wp_super_cache_front_page_text'  => 'C:\temp',
+			)
+		);
+		$this->assertSame( 'C:\temp', $GLOBALS['wp_super_cache_front_page_text'] );
+
+		// Text not in the request, so the stored setting is saved again.
+		$_POST = array();
+		$controller->set_debug_settings( array( 'wp_super_cache_front_page_check' => 1 ) );
+		$this->assertSame( 'C:\temp', $GLOBALS['wp_super_cache_front_page_text'] );
 	}
 }
