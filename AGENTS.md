@@ -17,7 +17,7 @@ Release notes go in a `### Release Notes` section of the PR description. There i
 Before you open a PR, and again after each round of changes, review your own diff and fix what the review finds:
 
 1. Simplify first, because simplifying can introduce bugs of its own. In Claude Code, run `/simplify`.
-2. Then review the branch against `trunk`, with the issue the PR fixes as its requirements. Use the `requesting-code-review` skill from [superpowers](https://github.com/obra/superpowers), which works in Claude Code, Codex and other agents. In Claude Code, `/code-review` also works.
+2. Then review the branch against `trunk`, with the issue the PR fixes as its requirements. Use the `requesting-code-review` skill from [superpowers](https://github.com/obra/superpowers/tree/main), which works in Claude Code, Codex and other agents. In Claude Code, `/code-review` also works.
 
 Without these, use your tool's equivalents: a pass for needless complexity, then a code review for correctness, security, and whether the change does what the issue asks.
 
