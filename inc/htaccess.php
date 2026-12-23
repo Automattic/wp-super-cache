@@ -287,7 +287,7 @@ function wpsc_get_rewrite_rules_problem() {
 	$htaccess = $htaccess_info['home_path'] . '.htaccess';
 	if ( $needed ) {
 		/* translators: %s is the path to an .htaccess file. */
-		$problem = sprintf( __( 'The plugin\'s rules in %s are missing or point at another cache location, so visitors may see out of date pages. Click "Update Mod_Rewrite Rules" on the Advanced Settings page. If that fails, replace the lines from # BEGIN WPSuperCache to # END WPSuperCache with the rules it shows.', 'wp-super-cache' ), $htaccess );
+		$problem = sprintf( __( 'The plugin\'s rules in %s are missing or point at another cache location, and old rules can serve out of date pages. Click "Update Mod_Rewrite Rules" on the Advanced Settings page. If that fails, replace the lines from # BEGIN WPSuperCache to # END WPSuperCache with the rules it shows.', 'wp-super-cache' ), $htaccess );
 	} else {
 		/* translators: %s is the path to an .htaccess file. */
 		$problem = sprintf( __( 'The plugin\'s old rules are still in %s, so visitors may see out of date pages. Please edit that file and delete the lines from # BEGIN WPSuperCache to # END WPSuperCache.', 'wp-super-cache' ), $htaccess );
