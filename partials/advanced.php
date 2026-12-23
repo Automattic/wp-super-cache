@@ -231,20 +231,7 @@ if ( ! $GLOBALS['is_nginx'] && ! defined( 'WPSC_DISABLE_HTACCESS_UPDATE' ) && $G
 	if ( strpos( $wprules, 'wordpressuser' ) ) { // Need to clear out old mod_rewrite rules
 		echo "<p><strong>" . __( 'Thank you for upgrading.', 'wp-super-cache' ) . "</strong> " . sprintf( __( 'The mod_rewrite rules changed since you last installed this plugin. Unfortunately, you must remove the old supercache rules before the new ones are updated. Refresh this page when you have edited your .htaccess file. If you wish to manually upgrade, change the following line: %1$s so it looks like this: %2$s The only changes are "HTTP_COOKIE" becomes "HTTP:Cookie" and "wordpressuser" becomes "wordpress". This is a WordPress 2.5 change but it&#8217;s backwards compatible with older versions if you&#8217;re brave enough to use them.', 'wp-super-cache' ), '<blockquote><code>RewriteCond %{HTTP_COOKIE} !^.*wordpressuser.*$</code></blockquote>', '<blockquote><code>RewriteCond %{HTTP:Cookie} !^.*wordpress.*$</code></blockquote>' ) . "</p>";
 	} elseif ( ! wpsc_expert_mode_can_serve_cache() ) {
-		global $valid_nonce, $update_mod_rewrite_rules_error;
-
-		echo '<p>' . esc_html__( 'The cache location is outside your site&#8217;s document root, so there are no rules to add. Cached files are served by PHP.', 'wp-super-cache' ) . '</p>';
-		if ( $valid_nonce && isset( $_POST['updatehtaccess'] ) ) {
-			if ( remove_mod_rewrite_rules() ) {
-				/* translators: %s is the directory of the .htaccess file. */
-				echo '<p><strong>' . sprintf( esc_html__( 'The plugin&#8217;s rules were removed from %s.htaccess.', 'wp-super-cache' ), esc_html( $home_path ) ) . '</strong></p>';
-			} else {
-				/* translators: 1: the directory of the .htaccess file, 2: error message. */
-				echo '<p><strong>' . sprintf( esc_html__( 'The plugin could not remove its rules from %1$s.htaccess: %2$s.', 'wp-super-cache' ), esc_html( $home_path ), esc_html( $update_mod_rewrite_rules_error ) ) . '</strong></p>';
-			}
-		} elseif ( '' !== $scrules ) {
-			wpsc_update_htaccess_form();
-		}
+		wpsc_remove_htaccess_rules_form();
 	} else {
 
 		global $valid_nonce;
@@ -278,7 +265,8 @@ if ( ! $GLOBALS['is_nginx'] && ! defined( 'WPSC_DISABLE_HTACCESS_UPDATE' ) && $G
 			if ( $rules != $scrules )
 				echo '<div style="background: #fff; border: 1px solid #333; margin: 2px;">' . wp_text_diff( $scrules, $rules, array( 'title' => __( 'Rewrite Rules', 'wp-super-cache' ), 'title_left' => __( 'Current Rules', 'wp-super-cache' ), 'title_right' => __( 'New Rules', 'wp-super-cache' ) ) ) . "</div>";
 			echo "<p><pre># BEGIN WPSuperCache\n" . esc_html( $rules ) . "# END WPSuperCache</pre></p>\n";
-			echo "<p>" . sprintf( __( 'Rules must be added to %s too:', 'wp-super-cache' ), esc_html( $cache_path . '.htaccess' ) ) . "</p>";
+			/* translators: %s is the path to an .htaccess file. */
+			echo '<p>' . sprintf( esc_html__( 'Rules must be added to %s too:', 'wp-super-cache' ), esc_html( $cache_path . '.htaccess' ) ) . '</p>';
 			echo "<pre># BEGIN supercache\n" . esc_html( $gziprules ) . "# END supercache</pre></p>";
 			echo '</div>';
 		}

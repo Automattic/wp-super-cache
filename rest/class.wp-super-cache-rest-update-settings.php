@@ -160,7 +160,7 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 			return;
 		}
 
-		if ( $value != '' ) {
+		if ( ! empty( $value ) ) {
 			$dir = realpath( trailingslashit( dirname( $value ) ) );
 			if ( $dir == false ) {
 				$dir = WP_CONTENT_DIR . '/cache/';

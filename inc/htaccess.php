@@ -98,6 +98,33 @@ function wpsc_update_htaccess_form( $short_form = true ) {
 	}
 }
 
+/**
+ * Show the "Mod Rewrite Rules" section for a cache outside the document root.
+ *
+ * There are no rules to add, so "Update Mod_Rewrite Rules" removes any old ones.
+ *
+ * @since $$next-version$$
+ */
+function wpsc_remove_htaccess_rules_form() {
+	global $valid_nonce, $update_mod_rewrite_rules_error;
+
+	$htaccess = wpsc_get_htaccess_info();
+
+	echo '<p>' . esc_html__( 'The cache location is outside your site&#8217;s document root, so there are no rules to add. Cached files are served by PHP.', 'wp-super-cache' ) . '</p>';
+
+	if ( $valid_nonce && isset( $_POST['updatehtaccess'] ) ) {
+		if ( remove_mod_rewrite_rules() ) {
+			/* translators: %s is the directory of the .htaccess file. */
+			echo '<p><strong>' . sprintf( esc_html__( 'The plugin&#8217;s rules were removed from %s.htaccess.', 'wp-super-cache' ), esc_html( $htaccess['home_path'] ) ) . '</strong></p>';
+		} else {
+			/* translators: 1: the directory of the .htaccess file, 2: error message. */
+			echo '<p><strong>' . sprintf( esc_html__( 'The plugin could not remove its rules from %1$s.htaccess: %2$s.', 'wp-super-cache' ), esc_html( $htaccess['home_path'] ), esc_html( $update_mod_rewrite_rules_error ) ) . '</strong></p>';
+		}
+	} elseif ( '' !== $htaccess['scrules'] ) {
+		wpsc_update_htaccess_form();
+	}
+}
+
 /*
  * Return LOGGED_IN_COOKIE if it doesn't begin with wordpress_logged_in
  * to avoid having people update their .htaccess file

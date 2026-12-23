@@ -32,7 +32,7 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/misc.php';
 
-		$this->saved_superglobals = array( $_SERVER, $_POST, $_REQUEST, $_GET );
+		$this->saved_superglobals = array( $_SERVER, $_POST, $_REQUEST, $_GET ); // phpcs:ignore WordPress.Security.NonceVerification
 
 		$this->base = realpath( get_temp_dir() ) . '/wpsc-expert-' . wp_generate_password( 8, false );
 		$this->root = $this->base . '/public';
@@ -171,7 +171,7 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	public function locations_outside_the_document_root() {
 		return array(
 			'another directory'             => array( '/private/' ),
-			'written with the root in it'  => array( '/public/../private/' ),
+			'written with the root in it'   => array( '/public/../private/' ),
 			'name starts like the web root' => array( '/public-cache/' ),
 		);
 	}
@@ -225,6 +225,7 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 
 	/** The delivery method saved in the config file: 1 for expert, 0 for simple. */
 	private function saved_delivery_method() {
+		$wp_cache_mod_rewrite = null;
 		include $this->base . '/wp-cache-config.php';
 		return $wp_cache_mod_rewrite;
 	}
