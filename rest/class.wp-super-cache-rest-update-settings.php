@@ -44,7 +44,7 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 			foreach ( $parameters as $name => $value ) {
 				$has_error = $this->set_value_by_key( $value, $name );
 
-				if ( false == is_numeric( $has_error ) && false == is_bool( $has_error ) ) {
+				if ( null !== $has_error && ! is_numeric( $has_error ) && ! is_bool( $has_error ) ) {
 					$errors[] = $has_error;
 				}
 			}
