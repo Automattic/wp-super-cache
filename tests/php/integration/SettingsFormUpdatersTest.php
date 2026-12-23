@@ -185,4 +185,105 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 		$this->assertSame( '203.0.113.5', $snapshot['wp_cache_debug_ip'] );
 		$this->assertSame( 'someuser', $snapshot['wp_cache_debug_username'] );
 	}
+
+	/**
+	 * The front page text keeps its spaces and other characters when it is
+	 * saved, and is stored HTML-escaped.
+	 *
+	 * @dataProvider data_front_page_text
+	 *
+	 * @param string $posted   Text posted from the form, slashed as WordPress does.
+	 * @param string $expected Text stored in the setting and the config file.
+	 */
+	public function test_update_debug_settings_keeps_front_page_text( $posted, $expected ) {
+		$config = $this->make_config_file( array( "\$wp_super_cache_front_page_text = '';" ) );
+
+		$GLOBALS['wp_cache_debug_log']      = 'debug.php';
+		$GLOBALS['wp_cache_debug_username'] = 'someuser';
+
+		$_POST['wp_cache_debug']                  = '1';
+		$_POST['wp_super_cache_front_page_check'] = '1';
+		$_POST['wp_super_cache_front_page_text']  = $posted;
+
+		wpsc_update_debug_settings();
+
+		$this->assertSame( $expected, $GLOBALS['wp_super_cache_front_page_text'] );
+
+		// The config file holds the same value when it is read back.
+		$wp_super_cache_front_page_text = null;
+		include $config;
+		$this->assertSame( $expected, $wp_super_cache_front_page_text );
+	}
+
+	/**
+	 * Data provider for test_update_debug_settings_keeps_front_page_text().
+	 *
+	 * @return array[]
+	 */
+	public function data_front_page_text() {
+		return array(
+			'spaces'                        => array( 'auf unserer Seite', 'auf unserer Seite' ),
+			'characters once removed'       => array( 'Suite #5 (Main St); $10 [sale]', 'Suite #5 (Main St); $10 [sale]' ),
+			// Storage only: the front page check doesn't match quotes or & yet (see #1175).
+			'slashed quotes stored escaped' => array( addslashes( 'Rachel\'s "best" shop' ), 'Rachel&#039;s &quot;best&quot; shop' ),
+			'ampersand stored escaped'      => array( 'Fish & Chips', 'Fish &amp; Chips' ),
+			'tags removed'                  => array( '<strong>Welcome</strong> home', 'Welcome home' ),
+			'line breaks removed'           => array( "Welcome\r\nhome", 'Welcome home' ),
+			'percent-encoded space kept'    => array( 'docs/My%20Page', 'docs/My%20Page' ),
+			'percent before letters kept'   => array( '100%Baumwolle', '100%Baumwolle' ),
+		);
+	}
+
+	/**
+	 * Saving debug settings through the REST API keeps backslashes in the
+	 * front page text, whether the text is sent in the request or kept from
+	 * the stored setting.
+	 */
+	public function test_rest_debug_settings_keep_backslashes_in_front_page_text() {
+		require_once __DIR__ . '/../../../rest/class.wp-super-cache-rest-update-settings.php';
+
+		$this->make_config_file( array( "\$wp_super_cache_front_page_text = '';" ) );
+
+		$GLOBALS['wp_cache_debug_log']      = 'debug.php';
+		$GLOBALS['wp_cache_debug_username'] = 'someuser';
+
+		$controller = new WP_Super_Cache_Rest_Update_Settings();
+
+		// Text sent in the request.
+		$controller->set_debug_settings(
+			array(
+				'wp_super_cache_front_page_check' => 1,
+				'wp_super_cache_front_page_text'  => 'C:\temp',
+			)
+		);
+		$this->assertSame( 'C:\temp', $GLOBALS['wp_super_cache_front_page_text'] );
+
+		// Text not in the request, so the stored setting is saved again.
+		$_POST = array();
+		$controller->set_debug_settings( array( 'wp_super_cache_front_page_check' => 1 ) );
+		$this->assertSame( 'C:\temp', $GLOBALS['wp_super_cache_front_page_text'] );
+	}
+
+	/**
+	 * Saving other debug settings through the REST API saves the stored front
+	 * page text again without escaping it a second time.
+	 */
+	public function test_rest_debug_settings_do_not_escape_stored_front_page_text_again() {
+		require_once __DIR__ . '/../../../rest/class.wp-super-cache-rest-update-settings.php';
+
+		$this->make_config_file( array( "\$wp_super_cache_front_page_text = '';" ) );
+
+		$GLOBALS['wp_cache_debug_log']             = 'debug.php';
+		$GLOBALS['wp_cache_debug_username']        = 'someuser';
+		$GLOBALS['wp_super_cache_front_page_text'] = 'Rachel&#039;s &amp; Co';
+
+		$controller = new WP_Super_Cache_Rest_Update_Settings();
+
+		// Save twice: the value must not grow each time, e.g. to Rachel&#039;s &amp;amp; Co.
+		$controller->set_debug_settings( array( 'wp_super_cache_front_page_check' => 1 ) );
+		$_POST = array();
+		$controller->set_debug_settings( array( 'wp_super_cache_front_page_check' => 1 ) );
+
+		$this->assertSame( 'Rachel&#039;s &amp; Co', $GLOBALS['wp_super_cache_front_page_text'] );
+	}
 }
