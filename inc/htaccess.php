@@ -551,15 +551,17 @@ function update_mod_rewrite_rules( $add_rules = true ) {
 
 	$update_mod_rewrite_rules_error = false;
 
+	// Before any return: wpsc_get_rewrite_rules_problem() needs these too, and a REST request doesn't load them.
+	if ( ! function_exists( 'get_home_path' ) ) {
+		include_once( ABSPATH . 'wp-admin/includes/file.php' ); // get_home_path()
+		include_once( ABSPATH . 'wp-admin/includes/misc.php' ); // extract_from_markers()
+	}
+
 	if ( defined( "DO_NOT_UPDATE_HTACCESS" ) ) {
 		$update_mod_rewrite_rules_error = ".htaccess update disabled by admin: DO_NOT_UPDATE_HTACCESS defined";
 		return false;
 	}
 
-	if ( ! function_exists( 'get_home_path' ) ) {
-		include_once( ABSPATH . 'wp-admin/includes/file.php' ); // get_home_path()
-		include_once( ABSPATH . 'wp-admin/includes/misc.php' ); // extract_from_markers()
-	}
 	$home_path = trailingslashit( get_home_path() );
 	$home_root = parse_url( get_bloginfo( 'url' ) );
 	$home_root = isset( $home_root[ 'path' ] ) ? trailingslashit( $home_root[ 'path' ] ) : '/';

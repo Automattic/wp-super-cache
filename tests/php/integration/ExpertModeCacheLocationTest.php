@@ -60,7 +60,6 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 			array(
 				'cache_path'               => $this->root . '/super-cache/',
 				'wp_cache_config_file'     => $this->base . '/wp-cache-config.php',
-				'wp_cache_config_file_sample' => dirname( __DIR__, 3 ) . '/wp-cache-config-sample.php',
 				'wp_cache_mod_rewrite'     => 1,
 				'super_cache_enabled'      => true,
 				'cache_enabled'            => true,
