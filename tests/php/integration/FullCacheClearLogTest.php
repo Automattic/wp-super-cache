@@ -106,7 +106,11 @@ class FullCacheClearLogTest extends WP_UnitTestCase {
 		wp_cache_clear_cache_on_menu();
 	}
 
-	/** Runs on a hook with an argument, as Divi's activated_plugin callback does. */
+	/**
+	 * Clears the cache from a hook that passes an argument, as activated_plugin does.
+	 *
+	 * @param string $plugin Plugin that was activated.
+	 */
 	public static function on_plugin_change( $plugin ) {
 		if ( $plugin ) {
 			self::clear_like_a_theme();

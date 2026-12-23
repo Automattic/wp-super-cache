@@ -52,6 +52,7 @@ class WpscLogFullClearTest extends TestCase {
 	 * @return string[] What the process printed: errors, then whether debug_backtrace() was enabled.
 	 */
 	private function clear_cache( $cache_path, $php_args = '' ) {
+		// phpcs:disable WordPress.PHP.DevelopmentFunctions.error_log_var_export -- quotes paths for the script.
 		$script = 'require ' . var_export( dirname( __DIR__ ) . '/bootstrap-smoke.php', true ) . ';'
 			. 'function do_action() {}'
 			. 'function trailingslashit( $path ) { return rtrim( $path, "/" ) . "/"; }'
@@ -61,7 +62,9 @@ class WpscLogFullClearTest extends TestCase {
 			. 'function clear_from_a_plugin() { wp_cache_clear_cache(); }'
 			. 'clear_from_a_plugin();'
 			. 'echo function_exists( "debug_backtrace" ) ? "enabled" : "disabled";';
+		// phpcs:enable WordPress.PHP.DevelopmentFunctions.error_log_var_export
 
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- a PHP process of its own.
 		exec( escapeshellarg( PHP_BINARY ) . " $php_args -r " . escapeshellarg( $script ) . ' 2>&1', $output );
 		return $output;
 	}
