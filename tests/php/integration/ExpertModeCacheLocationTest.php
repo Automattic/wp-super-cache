@@ -40,6 +40,10 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/misc.php';
+		// The forms on the settings page need it.
+		if ( ! defined( 'SUBMITDISABLED' ) ) {
+			define( 'SUBMITDISABLED', ' ' );
+		}
 
 		$this->saved_superglobals = array( $_SERVER, $_POST, $_REQUEST, $_GET ); // phpcs:ignore WordPress.Security.NonceVerification
 
@@ -211,11 +215,6 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	/** Write the rules, then move the cache to another directory in the document root without updating them. */
 	private function move_cache_in_document_root() {
 		add_mod_rewrite_rules();
-		$this->move_cache_in_document_root_without_updating_rules();
-	}
-
-	/** Move the cache to another directory in the document root, and leave .htaccess as it is. */
-	private function move_cache_in_document_root_without_updating_rules() {
 		mkdir( $this->root . '/moved' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
 		$GLOBALS['cache_path'] = $this->root . '/moved/';
 	}
@@ -568,8 +567,7 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	 * The configuration is restored even if the rules can't be removed, and the page says what to do.
 	 */
 	public function test_restoring_the_default_configuration_reports_rules_it_could_not_remove() {
-		$this->use_expert_mode_with_other_rules( '/super-cache/' );
-		$this->move_cache_in_document_root_without_updating_rules();
+		$this->move_cache_in_document_root();
 		$this->make_htaccess_read_only();
 
 		$page = $this->restore_default_configuration();
@@ -586,9 +584,6 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	 * @return string The page shown, with its notices.
 	 */
 	private function restore_default_configuration() {
-		if ( ! defined( 'SUBMITDISABLED' ) ) {
-			define( 'SUBMITDISABLED', ' ' );
-		}
 		$this->visit_settings_page();
 		$_GET['tab']                   = 'settings';
 		$_REQUEST['_wpnonce']          = wp_create_nonce( 'wp-cache' );
@@ -663,10 +658,6 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	 * The manual instructions name the file the plugin itself writes the gzip rules to.
 	 */
 	public function test_manual_instructions_put_the_gzip_rules_in_the_cache_location() {
-		if ( ! defined( 'SUBMITDISABLED' ) ) {
-			define( 'SUBMITDISABLED', ' ' );
-		}
-
 		ob_start();
 		wpsc_update_htaccess_form( false );
 		$instructions = ob_get_clean();

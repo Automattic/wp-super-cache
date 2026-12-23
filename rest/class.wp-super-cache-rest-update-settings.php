@@ -630,7 +630,7 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 	protected function restore_default_settings( $parameters ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		global $wp_cache_config_file, $wp_cache_config_file_sample;
 
-		$error = null;
+		$errors = array();
 		if ( file_exists( $wp_cache_config_file_sample ) ) {
 			copy( $wp_cache_config_file_sample, $wp_cache_config_file );
 			$cache_page_secret = md5( gmdate( 'H:i:s' ) . wp_rand() );
@@ -641,11 +641,11 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 			}
 
 			// The default is simple mode, and Apache would follow rules left in .htaccess whatever the settings say.
-			$error = $this->save_delivery_method( false );
+			$errors = array_filter( array( $this->save_delivery_method( false ) ) );
 		}
 		wpsc_set_default_gc( true );
 
-		return null === $error ? array() : array( $error );
+		return $errors;
 	}
 
 	/**
