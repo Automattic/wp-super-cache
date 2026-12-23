@@ -189,6 +189,34 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'supercache/', $this->htaccess() );
 	}
 
+	/**
+	 * A cache location can't end the rewrite rule early and add flags or directives of its own.
+	 *
+	 * @dataProvider locations_that_break_out_of_a_rule
+	 *
+	 * @param string $name Name of the cache directory.
+	 */
+	public function test_a_cache_location_cannot_inject_into_htaccess( $name ) {
+		mkdir( $this->root . '/' . $name ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
+		$GLOBALS['cache_path'] = $this->root . '/' . $name . '/';
+
+		add_mod_rewrite_rules();
+
+		$this->assertStringNotContainsString( 'injected', $this->htaccess() );
+	}
+
+	/**
+	 * Directory names that would end the rule they're written into.
+	 *
+	 * @return array
+	 */
+	public function locations_that_break_out_of_a_rule() {
+		return array(
+			'line break' => array( "x\ninjected" ),
+			'quote'      => array( 'x" [H=injected] ' ),
+		);
+	}
+
 	/** Sign in as an administrator on the plugin's settings page. */
 	private function visit_settings_page() {
 		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );

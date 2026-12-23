@@ -146,7 +146,7 @@ function wpsc_get_logged_in_cookie() {
  *
  * @since $$next-version$$
  *
- * @return string|false Path with leading and trailing slashes, or false if the cache is outside the document root.
+ * @return string|false Path with leading and trailing slashes, or false if the cache is outside the document root or can't be written in a rule.
  */
 function wpsc_get_cache_url_path() {
 	global $cache_path;
@@ -176,8 +176,8 @@ function wpsc_get_cache_url_path() {
 	foreach ( array_filter( $locations ) as $path ) {
 		foreach ( $roots as $root ) {
 			$url_path = wpsc_path_below( $path, $root );
-			// A line break would end the rewrite rule and start a new directive.
-			if ( false !== $url_path && ! preg_match( '/[\r\n]/', $url_path ) ) {
+			// A line break or a quote would end the rewrite rule early, and what follows would be read as directives or flags.
+			if ( false !== $url_path && ! preg_match( '/[\r\n"]/', $url_path ) ) {
 				return '/' . $url_path;
 			}
 		}
