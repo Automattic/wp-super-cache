@@ -250,7 +250,8 @@ function wp_cache_manager_error_checks() {
 		}
 	}
 
-	if ( ! $is_nginx && function_exists( "is_main_site" ) && true == is_main_site() ) {
+	// With the cache outside the document root there are no rules to update. See wpsc_expert_mode_notice().
+	if ( ! $is_nginx && function_exists( "is_main_site" ) && true == is_main_site() && wpsc_expert_mode_can_serve_cache() ) {
 		if ( ! isset( $htaccess_path ) ) {
 			$home_path = trailingslashit( get_home_path() );
 		} else {
@@ -503,14 +504,7 @@ function wp_cache_manager_updates() {
 			$super_cache_enabled = false;
 		}
 
-		if ( isset( $_POST[ 'wp_cache_mod_rewrite' ] ) && $_POST[ 'wp_cache_mod_rewrite' ] == 1 ) {
-			$wp_cache_mod_rewrite = 1;
-			add_mod_rewrite_rules();
-		} else {
-			$wp_cache_mod_rewrite = 0; // cache files served by PHP
-			remove_mod_rewrite_rules();
-		}
-		wp_cache_setting( 'wp_cache_mod_rewrite', $wp_cache_mod_rewrite );
+		wpsc_save_delivery_method( isset( $_POST['wp_cache_mod_rewrite'] ) && 1 === (int) $_POST['wp_cache_mod_rewrite'] );
 
 		if( isset( $_POST[ 'wp_cache_clear_on_post_edit' ] ) ) {
 			$wp_cache_clear_on_post_edit = 1;

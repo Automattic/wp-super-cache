@@ -64,7 +64,7 @@ function wpsc_update_htaccess() {
 }
 
 function wpsc_update_htaccess_form( $short_form = true ) {
-	global $wpmu_version;
+	global $wpmu_version, $cache_path;
 
 	$admin_url = admin_url( 'options-general.php?page=wpsupercache' );
 	extract( wpsc_get_htaccess_info() ); // $document_root, $apache_root, $home_path, $home_root, $home_root_lc, $inst_root, $wprules, $scrules, $condition_rules, $rules, $gziprules
@@ -80,7 +80,7 @@ function wpsc_update_htaccess_form( $short_form = true ) {
 			echo "<div style='overflow: auto; width: 800px; height: 400px; padding:0 8px;color:#9f6000;background-color:#feefb3;border:1px solid #9f6000;'>";
 			echo "<pre># BEGIN WPSuperCache\n" . esc_html( $rules ) . "# END WPSuperCache</pre></p>";
 			echo "</div>";
-			echo "<h5>" . sprintf( __( 'Rules must be added to %s too:', 'wp-super-cache' ), WP_CONTENT_DIR . "/cache/.htaccess" ) . "</h5>";
+			echo "<h5>" . sprintf( __( 'Rules must be added to %s too:', 'wp-super-cache' ), esc_html( $cache_path . '.htaccess' ) ) . "</h5>";
 			echo "<div style='overflow: auto; width: 800px; height: 400px; padding:0 8px;color:#9f6000;background-color:#feefb3;border:1px solid #9f6000;'>";
 			echo "<pre># BEGIN supercache\n" . esc_html( $gziprules ) . "# END supercache</pre></p>";
 			echo "</div>";
@@ -91,6 +91,39 @@ function wpsc_update_htaccess_form( $short_form = true ) {
 			echo '<div class="submit"><input class="button-primary" type="submit" ' . SUBMITDISABLED . 'id="updatehtaccess" value="' . __( 'Update Mod_Rewrite Rules', 'wp-super-cache' ) . '" /></div>';
 			wp_nonce_field('wp-cache');
 			echo "</form>\n";
+		}
+	}
+}
+
+/**
+ * Show the "Mod Rewrite Rules" section for a cache outside the document root.
+ *
+ * There are no rules to add, so "Update Mod_Rewrite Rules" removes any old ones.
+ *
+ * @since $$next-version$$
+ *
+ * @param string $home_path Directory of the .htaccess file, with a trailing slash.
+ * @param string $scrules   The plugin's rules in that file now, or an empty string.
+ */
+function wpsc_remove_htaccess_rules_form( $home_path, $scrules ) {
+	global $valid_nonce, $update_mod_rewrite_rules_error;
+
+	echo '<p>' . esc_html( wpsc_get_expert_mode_obstacle() ) . ' ' . esc_html__( 'There are no rules to add.', 'wp-super-cache' ) . '</p>';
+
+	if ( $valid_nonce && isset( $_POST['updatehtaccess'] ) ) {
+		if ( remove_mod_rewrite_rules() ) {
+			/* translators: %s is the directory of the .htaccess file. */
+			echo '<p><strong>' . sprintf( esc_html__( 'The plugin&#8217;s rules were removed from %s.htaccess.', 'wp-super-cache' ), esc_html( $home_path ) ) . '</strong></p>';
+		} else {
+			/* translators: 1: the directory of the .htaccess file, 2: error message. */
+			echo '<p><strong>' . sprintf( esc_html__( 'The plugin could not remove its rules from %1$s.htaccess: %2$s.', 'wp-super-cache' ), esc_html( $home_path ), esc_html( $update_mod_rewrite_rules_error ) ) . '</strong></p>';
+		}
+	} elseif ( '' !== $scrules ) {
+		if ( is_writeable_ACLSafe( $home_path . '.htaccess' ) ) {
+			wpsc_update_htaccess_form();
+		} else {
+			/* translators: %s is the directory of the .htaccess file. */
+			echo '<p>' . sprintf( esc_html__( 'The file %s.htaccess cannot be modified by the web server. Please edit it and delete the lines from # BEGIN WPSuperCache to # END WPSuperCache.', 'wp-super-cache' ), esc_html( $home_path ) ) . '</p>';
 		}
 	}
 }
@@ -106,6 +139,214 @@ function wpsc_get_logged_in_cookie() {
 	return $logged_in_cookie;
 }
 
+/**
+ * Get the document root as PHP sees it, which isn't always how Apache does.
+ *
+ * On 1and1, Apache's paths start with an extra '/kunden'. See wpsc_get_htaccess_info().
+ *
+ * @since $$next-version$$
+ *
+ * @return string Path, or an empty string if the server doesn't report one.
+ */
+function wpsc_get_php_document_root() {
+	$document_root = $_SERVER['PHP_DOCUMENT_ROOT'] ?? $_SERVER['DOCUMENT_ROOT'] ?? ''; // phpcs:ignore WordPress.Security -- Set by the server.
+
+	return strpos( $document_root, '/kunden/homepages/' ) === 0 ? substr( $document_root, 7 ) : $document_root;
+}
+
+/**
+ * Get the URL path Apache would serve the cache location from.
+ *
+ * Rules in .htaccess rewrite a request to a URL path under the document root, so
+ * expert mode can only serve a cache that has one. A symlink can put the cache
+ * in the document root under one spelling and outside it under another, so the
+ * real path is tried first, then the paths as they're configured.
+ *
+ * @since $$next-version$$
+ *
+ * @return string|false Path with leading and trailing slashes, or false if the cache is outside the document root or can't be written in a rule.
+ */
+function wpsc_get_cache_url_path() {
+	global $cache_path;
+
+	$document_root = wpsc_get_php_document_root();
+
+	$location = empty( $cache_path ) ? WP_CONTENT_DIR . '/cache/' : $cache_path;
+
+	$real_location = realpath( $location );
+	$locations     = array( $real_location );
+	if ( ! in_array( '..', explode( '/', wp_normalize_path( $location ) ), true ) ) {
+		$locations[] = $location;
+	}
+	// The location is saved as a real path, which hides a wp-content symlinked into the document root.
+	$in_content_dir = $real_location ? wpsc_path_below( $real_location, (string) realpath( WP_CONTENT_DIR ) ) : false;
+	if ( false !== $in_content_dir ) {
+		$locations[] = WP_CONTENT_DIR . '/' . $in_content_dir;
+	}
+
+	// Without a document root there's nothing to compare with, so don't call the cache outside it.
+	// realpath( '' ) is the current directory.
+	$roots = '' === $document_root ? array( '/' ) : array_filter( array( realpath( $document_root ), $document_root ) );
+
+	foreach ( array_filter( $locations ) as $path ) {
+		foreach ( $roots as $root ) {
+			$url_path = wpsc_path_below( $path, $root );
+			// A line break or a quote would end the rewrite rule early, and what follows would be read as directives or flags.
+			if ( false !== $url_path && ! preg_match( '/[\r\n"]/', $url_path ) ) {
+				return '/' . $url_path;
+			}
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Whether expert mode can serve files from the current cache location.
+ *
+ * Nginx doesn't read .htaccess. Its rules are written by hand and can serve
+ * files from anywhere, so the location doesn't matter there.
+ *
+ * @since $$next-version$$
+ *
+ * @return bool
+ */
+function wpsc_expert_mode_can_serve_cache() {
+	global $is_nginx;
+
+	return $is_nginx || false !== wpsc_get_cache_url_path();
+}
+
+/**
+ * Explain why expert mode can't serve files from the current cache location.
+ *
+ * Only call this when wpsc_expert_mode_can_serve_cache() is false.
+ *
+ * @since $$next-version$$
+ *
+ * @return string Plain text.
+ */
+function wpsc_get_expert_mode_obstacle() {
+	global $cache_path;
+
+	if ( preg_match( '/[\r\n"]/', $cache_path . realpath( $cache_path ) ) ) {
+		/* translators: %s is the path to the cache directory. */
+		$obstacle = __( "The cache location %s has a double quote or a line break in it, which can't be used in mod_rewrite rules.", 'wp-super-cache' );
+	} else {
+		/* translators: %s is the path to the cache directory. */
+		$obstacle = __( "The cache location %s is outside your site's document root, so mod_rewrite rules in .htaccess can't serve files from it.", 'wp-super-cache' );
+	}
+
+	return sprintf( $obstacle, $cache_path );
+}
+
+/**
+ * Get the directories that a set of rewrite rules serves cached files from.
+ *
+ * @since $$next-version$$
+ *
+ * @param string $rules The plugin's rewrite rules.
+ * @return string[] URL paths, sorted.
+ */
+function wpsc_get_rewrite_rule_paths( $rules ) {
+	preg_match_all( '~^\s*RewriteRule\s+\S+\s+"?([^"\r\n]*?/supercache/)%\{~m', $rules, $matches );
+
+	// Older versions could write a double slash, which Apache treats as one.
+	$paths = array_unique( preg_replace( '~/+~', '/', $matches[1] ) );
+	sort( $paths );
+
+	return $paths;
+}
+
+/**
+ * Explain what to do about rules in .htaccess that don't match the saved settings.
+ *
+ * Apache follows the rules whatever the settings say, so old ones go on serving
+ * out of date files. If there are no rules PHP serves the cache, so that is only
+ * reported when the plugin has just failed to add them.
+ *
+ * @since $$next-version$$
+ *
+ * @return string Plain text, or an empty string if there's nothing to do.
+ */
+function wpsc_get_rewrite_rules_problem() {
+	global $is_nginx, $wp_cache_mod_rewrite, $update_mod_rewrite_rules_error;
+
+	if ( $is_nginx ) {
+		return '';
+	}
+
+	$htaccess_info = wpsc_get_htaccess_info();
+	$installed     = wpsc_get_rewrite_rule_paths( $htaccess_info['scrules'] );
+	$needed        = $wp_cache_mod_rewrite ? wpsc_get_rewrite_rule_paths( $htaccess_info['rules'] ) : array();
+
+	if ( $installed === $needed || ( ! $installed && ! $update_mod_rewrite_rules_error ) ) {
+		return '';
+	}
+
+	$htaccess = $htaccess_info['home_path'] . '.htaccess';
+	if ( $needed ) {
+		/* translators: %s is the path to an .htaccess file. */
+		$problem = sprintf( __( 'The plugin\'s rules in %s are missing or point at another cache location, and old rules can serve out of date pages. Click "Update Mod_Rewrite Rules" on the Advanced Settings page. If that fails, replace the lines from # BEGIN WPSuperCache to # END WPSuperCache with the rules it shows.', 'wp-super-cache' ), $htaccess );
+	} else {
+		/* translators: %s is the path to an .htaccess file. */
+		$problem = sprintf( __( 'The plugin\'s old rules are still in %s, so visitors may see out of date pages. Please edit that file and delete the lines from # BEGIN WPSuperCache to # END WPSuperCache.', 'wp-super-cache' ), $htaccess );
+	}
+
+	if ( $update_mod_rewrite_rules_error ) {
+		$reason = wp_strip_all_tags( str_replace( '<br />', ' ', $update_mod_rewrite_rules_error ) );
+		/* translators: %s is an error message. */
+		$problem .= ' ' . sprintf( __( 'The plugin could not change the file: %s', 'wp-super-cache' ), $reason );
+	}
+
+	return $problem;
+}
+
+/**
+ * Save the cache delivery method and add or remove the rewrite rules to match.
+ *
+ * Simple mode is saved if expert mode can't serve the cache from where it is.
+ * Call wpsc_get_rewrite_rules_problem() afterwards to find out if the rules couldn't be changed.
+ *
+ * @since $$next-version$$
+ *
+ * @param bool $expert True for expert mode, false for simple mode.
+ * @return bool False if expert mode was asked for and simple mode was saved instead.
+ */
+function wpsc_save_delivery_method( $expert ) {
+	global $wp_cache_mod_rewrite, $wpsc_expert_mode_refused;
+
+	$use_expert               = $expert && wpsc_expert_mode_can_serve_cache();
+	$wpsc_expert_mode_refused = $expert && ! $use_expert;
+
+	if ( $use_expert ) {
+		$wp_cache_mod_rewrite = 1;
+		add_mod_rewrite_rules();
+	} else {
+		$wp_cache_mod_rewrite = 0; // cache files served by PHP
+		remove_mod_rewrite_rules();
+	}
+	wp_cache_setting( 'wp_cache_mod_rewrite', $wp_cache_mod_rewrite );
+
+	return ! $wpsc_expert_mode_refused;
+}
+
+/**
+ * Get the part of a path below a directory.
+ *
+ * @since $$next-version$$
+ *
+ * @param string $path      Path to a file or directory.
+ * @param string $directory Directory it may be in.
+ * @return string|false Path relative to the directory, or false if it isn't in there.
+ */
+function wpsc_path_below( $path, $directory ) {
+	$path      = trailingslashit( wp_normalize_path( $path ) );
+	$directory = trailingslashit( wp_normalize_path( $directory ) );
+
+	return strpos( $path, $directory ) === 0 ? substr( $path, strlen( $directory ) ) : false;
+}
+
 function wpsc_get_htaccess_info() {
 	global $wp_cache_mobile_enabled, $wp_cache_mobile_prefixes, $wp_cache_mobile_browsers, $wp_cache_disable_utf8;
 	global $htaccess_path;
@@ -117,7 +358,7 @@ function wpsc_get_htaccess_info() {
 		$document_root = $_SERVER[ "DOCUMENT_ROOT" ];
 		$apache_root = '%{DOCUMENT_ROOT}';
 	}
-	$content_dir_root = $document_root;
+	$content_dir_root = wpsc_get_php_document_root();
 	if ( strpos( $document_root, '/kunden/homepages/' ) === 0 ) {
 		// https://wordpress.org/support/topic/plugin-wp-super-cache-how-to-get-mod_rewrite-working-on-1and1-shared-hosting?replies=1
 		// On 1and1, PHP's directory structure starts with '/homepages'. The
@@ -132,7 +373,6 @@ function wpsc_get_htaccess_info() {
 		// Apache: /kunden/homepages/xx/dxxxxxxxx/htdocs/site1/index.html
 		// PHP:           /homepages/xx/dxxxxxxxx/htdocs/site1/index.html
 		// Here we fix up the paths to make mode_rewrite work on 1and1 shared hosting.
-		$content_dir_root = substr( $content_dir_root, 7 );
 		$apache_root = $document_root;
 	}
 	$home_path = get_home_path();
@@ -182,6 +422,8 @@ function wpsc_get_htaccess_info() {
 	}
 	$condition_rules = apply_filters( 'supercacherewriteconditions', $condition_rules );
 
+	$cache_url_path = wpsc_get_cache_url_path();
+
 	$rules = "<IfModule mod_rewrite.c>\n";
 	$rules .= "RewriteEngine On\n";
 	$rules .= "RewriteBase $home_root\n"; // props Chris Messina
@@ -194,26 +436,27 @@ function wpsc_get_htaccess_info() {
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTP:Accept-Encoding} gzip\n";
 	$rules .= "RewriteCond %{HTTPS} on\n";
-	$rules .= "RewriteCond {$apache_root}{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz -f\n";
-	$rules .= "RewriteRule ^(.*) \"{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz\" [L]\n\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz -f\n";
+	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTP:Accept-Encoding} gzip\n";
 	$rules .= "RewriteCond %{HTTPS} !on\n";
-	$rules .= "RewriteCond {$apache_root}{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz -f\n";
-	$rules .= "RewriteRule ^(.*) \"{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz\" [L]\n\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz -f\n";
+	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTPS} on\n";
-	$rules .= "RewriteCond {$apache_root}{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html -f\n";
-	$rules .= "RewriteRule ^(.*) \"{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html\" [L]\n\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html -f\n";
+	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTPS} !on\n";
-	$rules .= "RewriteCond {$apache_root}{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html -f\n";
-	$rules .= "RewriteRule ^(.*) \"{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html\" [L]\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html -f\n";
+	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html\" [L]\n";
 	$rules .= "</IfModule>\n";
-	$rules = apply_filters( 'supercacherewriterules', $rules );
+	// No rule can serve a cache outside the document root, so updating the rules removes them.
+	$rules = false === $cache_url_path ? '' : apply_filters( 'supercacherewriterules', $rules );
 
 	$rules = str_replace( "CONDITION_RULES", implode( "\n", $condition_rules ) . "\n", $rules );
 
@@ -349,13 +592,24 @@ function update_mod_rewrite_rules( $add_rules = true ) {
 		return true;
 	}
 
+	// Rules for another cache location serve out of date files. They have to go before the page test below,
+	// or it would compare an old page with a new one, and a failed test mustn't bring them back.
+	$existing_paths = wpsc_get_rewrite_rule_paths( $existing_rules );
+	$rules_are_old  = $existing_paths && wpsc_get_rewrite_rule_paths( $rules ) !== $existing_paths;
+
+	if ( empty( $rules ) || $rules_are_old ) {
+		$removed = insert_with_markers( $home_path . '.htaccess', 'WPSuperCache', array() );
+		if ( ! $removed ) {
+			$update_mod_rewrite_rules_error = "problem removing old rules from {$home_path}.htaccess";
+		}
+		if ( empty( $rules ) || ! $removed ) {
+			return $removed;
+		}
+	}
+
 	if ( $generated_rules[ 'wprules' ] == '' ) {
 		$update_mod_rewrite_rules_error = "WordPress rules empty";
 		return false;
-	}
-
-	if ( empty( $rules ) ) {
-		return insert_with_markers( $home_path . '.htaccess', 'WPSuperCache', array() );
 	}
 
 	$url = trailingslashit( get_bloginfo( 'url' ) );
