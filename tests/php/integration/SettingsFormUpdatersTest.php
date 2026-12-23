@@ -260,4 +260,27 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 		$controller->set_debug_settings( array( 'wp_super_cache_front_page_check' => 1 ) );
 		$this->assertSame( 'C:\temp', $GLOBALS['wp_super_cache_front_page_text'] );
 	}
+
+	/**
+	 * Saving other debug settings through the REST API saves the stored front
+	 * page text again without escaping it a second time.
+	 */
+	public function test_rest_debug_settings_do_not_escape_stored_front_page_text_again() {
+		require_once __DIR__ . '/../../../rest/class.wp-super-cache-rest-update-settings.php';
+
+		$this->make_config_file( array( "\$wp_super_cache_front_page_text = '';" ) );
+
+		$GLOBALS['wp_cache_debug_log']             = 'debug.php';
+		$GLOBALS['wp_cache_debug_username']        = 'someuser';
+		$GLOBALS['wp_super_cache_front_page_text'] = 'Rachel&#039;s &amp; Co';
+
+		$controller = new WP_Super_Cache_Rest_Update_Settings();
+
+		// Save twice: the value must not grow each time, e.g. to Rachel&#039;s &amp;amp; Co.
+		$controller->set_debug_settings( array( 'wp_super_cache_front_page_check' => 1 ) );
+		$_POST = array();
+		$controller->set_debug_settings( array( 'wp_super_cache_front_page_check' => 1 ) );
+
+		$this->assertSame( 'Rachel&#039;s &amp; Co', $GLOBALS['wp_super_cache_front_page_text'] );
+	}
 }
