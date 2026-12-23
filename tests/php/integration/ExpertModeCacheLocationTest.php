@@ -39,6 +39,7 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		// phpcs:disable WordPress.WP.AlternativeFunctions -- test fixture.
 		mkdir( $this->root . '/super-cache', 0777, true );
 		mkdir( $this->base . '/private', 0777, true );
+		mkdir( $this->base . '/public-cache', 0777, true );
 		file_put_contents( $this->root . '/.htaccess', "# BEGIN WordPress\nRewriteRule . /index.php [L]\n# END WordPress\n" );
 		file_put_contents( $this->base . '/wp-cache-config.php', "<?php\n\$wp_cache_mod_rewrite = 0;\n\$cache_path = '';\n" );
 		// phpcs:enable WordPress.WP.AlternativeFunctions
@@ -118,5 +119,60 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		$htaccess = $this->htaccess();
 		$this->assertStringContainsString( 'RewriteCond %{DOCUMENT_ROOT}/super-cache/supercache/%{SERVER_NAME}/$1/index.html -f', $htaccess );
 		$this->assertStringContainsString( 'RewriteRule ^(.*) "/super-cache/supercache/%{SERVER_NAME}/$1/index-https.html.gz" [L]', $htaccess );
+	}
+
+	/**
+	 * The document root and the cache location can name the same place in different ways.
+	 */
+	public function test_rules_are_right_when_the_document_root_is_a_symlink() {
+		symlink( $this->root, $this->base . '/current' );
+		$_SERVER['DOCUMENT_ROOT'] = $this->base . '/current';
+
+		add_mod_rewrite_rules();
+
+		$this->assertStringContainsString( '"/super-cache/supercache/%{SERVER_NAME}/$1/index.html"', $this->htaccess() );
+	}
+
+	/**
+	 * Apache follows a cache folder symlinked into the document root, so expert mode keeps working.
+	 */
+	public function test_rules_are_written_for_a_cache_folder_symlinked_into_the_document_root() {
+		symlink( $this->base . '/private', $this->root . '/linked-cache' );
+		$GLOBALS['cache_path'] = $this->root . '/linked-cache/';
+
+		add_mod_rewrite_rules();
+
+		$this->assertStringContainsString( '"/linked-cache/supercache/%{SERVER_NAME}/$1/index.html"', $this->htaccess() );
+	}
+
+	/**
+	 * Updating the rules with the cache outside the document root removes them, so
+	 * Apache stops serving old files left in the previous location (#950).
+	 *
+	 * @dataProvider locations_outside_the_document_root
+	 *
+	 * @param string $location Cache location, relative to the test's temporary directory.
+	 */
+	public function test_updating_the_rules_removes_them_when_the_cache_is_outside_the_document_root( $location ) {
+		add_mod_rewrite_rules();
+		$GLOBALS['cache_path'] = $this->base . $location;
+
+		$this->assertTrue( add_mod_rewrite_rules() );
+
+		$this->assertStringNotContainsString( 'supercache/', $this->htaccess() );
+		$this->assertStringContainsString( 'RewriteRule . /index.php [L]', $this->htaccess() );
+	}
+
+	/**
+	 * Cache locations Apache can't serve from.
+	 *
+	 * @return array
+	 */
+	public function locations_outside_the_document_root() {
+		return array(
+			'another directory'             => array( '/private/' ),
+			'written with the root in it'  => array( '/public/../private/' ),
+			'name starts like the web root' => array( '/public-cache/' ),
+		);
 	}
 }

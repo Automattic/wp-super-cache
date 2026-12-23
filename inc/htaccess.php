@@ -121,16 +121,39 @@ function wpsc_get_logged_in_cookie() {
 function wpsc_get_cache_url_path() {
 	global $cache_path;
 
-	$document_root = isset( $_SERVER['PHP_DOCUMENT_ROOT'] ) ? $_SERVER['PHP_DOCUMENT_ROOT'] : $_SERVER['DOCUMENT_ROOT']; // phpcs:ignore WordPress.Security -- Set by the server.
+	$document_root = $_SERVER['PHP_DOCUMENT_ROOT'] ?? $_SERVER['DOCUMENT_ROOT'] ?? ''; // phpcs:ignore WordPress.Security -- Set by the server.
 	if ( strpos( $document_root, '/kunden/homepages/' ) === 0 ) {
 		$document_root = substr( $document_root, 7 ); // PHP's paths on 1and1 don't start with /kunden. See wpsc_get_htaccess_info().
 	}
 
 	$location = empty( $cache_path ) ? WP_CONTENT_DIR . '/cache/' : $cache_path;
 
-	$relative = wpsc_path_below( $location, $document_root );
+	$real_location = realpath( $location );
+	$locations     = array( $real_location );
+	if ( ! in_array( '..', explode( '/', wp_normalize_path( $location ) ), true ) ) {
+		$locations[] = $location;
+	}
+	// The location is saved as a real path, which hides a wp-content symlinked into the document root.
+	$in_content_dir = $real_location ? wpsc_path_below( $real_location, (string) realpath( WP_CONTENT_DIR ) ) : false;
+	if ( false !== $in_content_dir ) {
+		$locations[] = WP_CONTENT_DIR . '/' . $in_content_dir;
+	}
 
-	return false === $relative ? false : '/' . ltrim( trailingslashit( $relative ), '/' );
+	// Without a document root there's nothing to compare with, so don't call the cache outside it.
+	// realpath( '' ) is the current directory.
+	$roots = '' === $document_root ? array( '/' ) : array_filter( array( realpath( $document_root ), $document_root ) );
+
+	foreach ( array_filter( $locations ) as $path ) {
+		foreach ( $roots as $root ) {
+			$url_path = wpsc_path_below( $path, $root );
+			// A line break would end the rewrite rule and start a new directive.
+			if ( false !== $url_path && ! preg_match( '/[\r\n]/', $url_path ) ) {
+				return '/' . $url_path;
+			}
+		}
+	}
+
+	return false;
 }
 
 /**
@@ -258,7 +281,8 @@ function wpsc_get_htaccess_info() {
 	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html -f\n";
 	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html\" [L]\n";
 	$rules .= "</IfModule>\n";
-	$rules = apply_filters( 'supercacherewriterules', $rules );
+	// No rule can serve a cache outside the document root, so updating the rules removes them.
+	$rules = false === $cache_url_path ? '' : apply_filters( 'supercacherewriterules', $rules );
 
 	$rules = str_replace( "CONDITION_RULES", implode( "\n", $condition_rules ) . "\n", $rules );
 

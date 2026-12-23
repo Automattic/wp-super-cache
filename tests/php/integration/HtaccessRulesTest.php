@@ -22,6 +22,8 @@
  */
 class HtaccessRulesTest extends WP_UnitTestCase {
 
+	use Wpsc_Cache_Fixture;
+
 	public function set_up() {
 		parent::set_up();
 
@@ -39,8 +41,16 @@ class HtaccessRulesTest extends WP_UnitTestCase {
 		$GLOBALS['wp_cache_disable_utf8']    = 0;
 		unset( $GLOBALS['htaccess_path'] );
 
+		// Other tests leave their own cache location behind.
+		$this->override_globals( array( 'cache_path' => WP_CONTENT_DIR . '/cache/' ) );
+
 		// Trailing-slash permalink: adds the REQUEST_URI condition rules.
 		update_option( 'permalink_structure', '/%postname%/' );
+	}
+
+	public function tear_down() {
+		$this->restore_globals();
+		parent::tear_down();
 	}
 
 	/**
