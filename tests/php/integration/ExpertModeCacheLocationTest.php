@@ -17,6 +17,9 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 
 	use Wpsc_Cache_Fixture;
 
+	/** Lines in .htaccess that don't belong to the plugin. */
+	const OTHER_RULES = "Options -Indexes\n\n# BEGIN WordPress\nRewriteRule . /index.php [L]\n# END WordPress\n";
+
 	/** @var string Temporary directory holding the document root and a directory outside it. */
 	private $base;
 
@@ -28,6 +31,9 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 
 	/** @var array Superglobals to put back. */
 	private $saved_superglobals;
+
+	/** @var bool Whether a test created the default cache directory. */
+	private $created_default_cache = false;
 
 	public function set_up() {
 		parent::set_up();
@@ -54,6 +60,7 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 			array(
 				'cache_path'               => $this->root . '/super-cache/',
 				'wp_cache_config_file'     => $this->base . '/wp-cache-config.php',
+				'wp_cache_config_file_sample' => dirname( __DIR__, 3 ) . '/wp-cache-config-sample.php',
 				'wp_cache_mod_rewrite'     => 1,
 				'super_cache_enabled'      => true,
 				'cache_enabled'            => true,
@@ -75,6 +82,9 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		list( $_SERVER, $_POST, $_REQUEST, $_GET ) = $this->saved_superglobals;
 
 		self::rmdir_recursive( $this->base );
+		if ( $this->created_default_cache ) {
+			self::rmdir_recursive( WP_CONTENT_DIR . '/cache/' );
+		}
 
 		$this->set_permalink_structure( '' );
 		parent::tear_down();
@@ -202,6 +212,11 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	/** Write the rules, then move the cache to another directory in the document root without updating them. */
 	private function move_cache_in_document_root() {
 		add_mod_rewrite_rules();
+		$this->move_cache_in_document_root_without_updating_rules();
+	}
+
+	/** Move the cache to another directory in the document root, and leave .htaccess as it is. */
+	private function move_cache_in_document_root_without_updating_rules() {
 		mkdir( $this->root . '/moved' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
 		$GLOBALS['cache_path'] = $this->root . '/moved/';
 	}
@@ -488,6 +503,150 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 			'moving the cache out'     => array( array( 'cache_path' => '/private/' ) ),
 			'choosing simple mode'     => array( array( 'cache_type' => 'PHP' ) ),
 		);
+	}
+
+	/**
+	 * Resetting the settings turns expert mode off, so the rules go too, or Apache
+	 * would keep serving the files already in the cache (#1180).
+	 *
+	 * @dataProvider cache_locations_to_reset_from
+	 *
+	 * @param string $location Cache location, relative to the document root.
+	 */
+	public function test_resetting_over_rest_removes_the_rules( $location ) {
+		$this->use_expert_mode_with_other_rules( $location );
+
+		$response = $this->save_over_rest( array( 'reset' => true ) );
+
+		$this->assert_only_our_rules_are_gone();
+		$this->assertSame( 0, $this->saved_delivery_method() );
+		$this->assertSame( 'PHP', $response['cache_type'] );
+	}
+
+	/**
+	 * The settings are reset even if the rules can't be removed, and the response says so.
+	 */
+	public function test_resetting_over_rest_reports_rules_it_could_not_remove() {
+		$this->use_expert_mode_with_other_rules( '/super-cache/' );
+		$this->make_htaccess_read_only();
+
+		$errors = $this->save_over_rest( array( 'reset' => true ) );
+
+		$this->assertSame( 0, $this->saved_delivery_method() );
+		$this->assertCount( 1, $errors );
+		$this->assertStringContainsString( 'old rules are still in ' . $this->root . '/.htaccess', $errors[0] );
+	}
+
+	/**
+	 * With no rules to remove, a reset doesn't report an error.
+	 */
+	public function test_resetting_over_rest_without_an_htaccess_file_reports_no_error() {
+		unlink( $this->root . '/.htaccess' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- local test file.
+
+		$response = $this->save_over_rest( array( 'reset' => true ) );
+
+		$this->assertSame( 'PHP', $response['cache_type'] );
+	}
+
+	/**
+	 * "Restore Default Configuration" removes the rules as well.
+	 *
+	 * @dataProvider cache_locations_to_reset_from
+	 *
+	 * @param string $location Cache location, relative to the document root.
+	 */
+	public function test_restoring_the_default_configuration_removes_the_rules( $location ) {
+		$this->use_expert_mode_with_other_rules( $location );
+
+		$page = $this->restore_default_configuration();
+
+		$this->assert_only_our_rules_are_gone();
+		$this->assertFileDoesNotExist( $this->base . '/wp-cache-config.php' );
+		$this->assertStringNotContainsString( 'Mod Rewrite Rules', $page );
+	}
+
+	/**
+	 * The configuration is restored even if the rules can't be removed, and the page says what to do.
+	 */
+	public function test_restoring_the_default_configuration_reports_rules_it_could_not_remove() {
+		$this->use_expert_mode_with_other_rules( '/super-cache/' );
+		$this->move_cache_in_document_root_without_updating_rules();
+		$this->make_htaccess_read_only();
+
+		$page = $this->restore_default_configuration();
+
+		$this->assertFileDoesNotExist( $this->base . '/wp-cache-config.php' );
+		$this->assertStringContainsString( 'old rules are still in ' . $this->root . '/.htaccess', $page );
+		// They don't match the cache location either, but updating them is no longer the fix.
+		$this->assertStringNotContainsString( 'Rewrite rules must be updated', $page );
+	}
+
+	/**
+	 * Click "Restore Default Configuration" on the settings page.
+	 *
+	 * @return string The page shown, with its notices.
+	 */
+	private function restore_default_configuration() {
+		if ( ! defined( 'SUBMITDISABLED' ) ) {
+			define( 'SUBMITDISABLED', ' ' );
+		}
+		$this->visit_settings_page();
+		$_GET['tab']                   = 'settings';
+		$_REQUEST['_wpnonce']          = wp_create_nonce( 'wp-cache' );
+		$_POST['wp_restore_config']    = '';
+		$_REQUEST['wp_restore_config'] = '';
+
+		$this->load_other_default_settings();
+		// The page stops if the plugin isn't fully installed, and WP_CACHE isn't set in the test site.
+		remove_all_filters( 'wp_super_cache_error_checking' );
+
+		$notices = $this->notices();
+		ob_start();
+		wp_cache_manager();
+		return $notices . ob_get_clean();
+	}
+
+	/**
+	 * The default cache location and another one.
+	 *
+	 * @return array
+	 */
+	public function cache_locations_to_reset_from() {
+		return array(
+			'default location' => array( '/wp-content/cache/' ),
+			'custom location'  => array( '/super-cache/' ),
+		);
+	}
+
+	/**
+	 * Put the plugin's rules in an .htaccess that has rules from elsewhere too.
+	 *
+	 * @param string $location Cache location, relative to the document root.
+	 */
+	private function use_expert_mode_with_other_rules( $location ) {
+		if ( '/wp-content/cache/' === $location ) {
+			$GLOBALS['cache_path'] = WP_CONTENT_DIR . '/cache/';
+			if ( ! is_dir( $GLOBALS['cache_path'] ) ) {
+				wp_mkdir_p( $GLOBALS['cache_path'] );
+				$this->created_default_cache = true;
+			}
+		}
+		$rule = "RewriteRule ^(.*) \"{$location}supercache/%{SERVER_NAME}/$1/index.html\" [L]";
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- local test file.
+		file_put_contents( $this->root . '/.htaccess', "# BEGIN WPSuperCache\n{$rule}\n# END WPSuperCache\n\n" . self::OTHER_RULES );
+		wp_cache_setting( 'wp_cache_mod_rewrite', 1 );
+	}
+
+	/** Give the settings page the default for each setting this class doesn't set itself. */
+	private function load_other_default_settings() {
+		include $GLOBALS['wp_cache_config_file_sample'];
+		$this->override_globals( array_diff_key( get_defined_vars(), $this->saved_globals ) );
+	}
+
+	/** Check that .htaccess has lost the plugin's rules and nothing else. */
+	private function assert_only_our_rules_are_gone() {
+		$this->assertStringNotContainsString( 'supercache/', $this->htaccess() );
+		$this->assertStringEndsWith( "# END WPSuperCache\n\n" . self::OTHER_RULES, $this->htaccess() );
 	}
 
 	/**

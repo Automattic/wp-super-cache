@@ -79,6 +79,11 @@ function wpsc_expert_mode_notice() {
 		return;
 	}
 
+	// The page is about to restore the default configuration, and says if the rules couldn't be removed.
+	if ( isset( $_REQUEST['wp_restore_config'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only checks which form was sent.
+		return;
+	}
+
 	$cannot_use_expert = __( "Expert mode can't be used with this cache location", 'wp-super-cache' );
 	// The "Mod Rewrite Rules" section is about to change the rules, and says how that went.
 	$updating_rules = isset( $_POST['updatehtaccess'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only checks which form was sent.
