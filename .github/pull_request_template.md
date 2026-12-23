@@ -2,25 +2,23 @@ Fixes #
 
 ## What changed
 
-<!-- What was wrong, and what the PR changes. -->
-
-## Pre-PR review
-
-<!-- Summarize findings from reviewing the full branch against trunk and what you fixed. If there were no findings, say so. -->
+<!-- What was wrong or missing, and what the PR changes. -->
 
 ## How I tested it
 
 <!--
-Steps on a running site: what you did, what you saw before the fix, and what you see now.
-Automated tests alone aren't enough. See "Test your fix" in AGENTS.md, including how to
-set up the Docker site and why supercache needs WPSC_SUPERCACHE_PORT there.
+Steps on a running site: what you did and what you see now. For a bug, also what you saw
+before the fix.
+Automated tests alone aren't enough. See "Test your change" in AGENTS.md, including how to
+set up the Docker site and why supercache needs WPSC_SUPERCACHE_PORT there. If the change
+can't affect a running site, such as docs or tests, say so.
 -->
 
 ## Checklist
 
-- [ ] Ran a simplify pass, then a code review, and fixed everything but minor findings. See "Review before you ask for review" in AGENTS.md.
-- [ ] Tested the fix on a running site, as described above.
-- [ ] `make test` and `make test-integration` pass.
+- [ ] Ran a simplify pass, then a code review, and fixed everything my change introduced, apart from minor findings. See "Review before you ask for review" in AGENTS.md.
+- [ ] Tested the change on a running site, as described above, or it can't affect one.
+- [ ] `make lint`, `make test` and `make test-integration` pass, or this PR only changes docs.
 
 <!--
 The release note is copied into the changelog. Write one line for site owners, starting with
