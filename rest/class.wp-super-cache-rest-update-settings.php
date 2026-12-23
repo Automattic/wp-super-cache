@@ -12,7 +12,15 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 	 * @return WP_Error|WP_REST_Response
 	 */
 	public function callback( $request ) {
+		global $cache_path, $wp_cache_mod_rewrite;
+
 		$parameters = $request->get_json_params();
+
+		// Whether expert mode can be used depends on the cache location, so set the location first.
+		if ( isset( $parameters['cache_path'] ) ) {
+			$parameters = array( 'cache_path' => $parameters['cache_path'] ) + $parameters;
+		}
+		$old_cache_path = $cache_path;
 
 		// Override to force locking.
 		if ( defined( 'WPSC_DISABLE_LOCKING' ) ) {
@@ -37,6 +45,14 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 				$has_error = $this->set_value_by_key( $value, $name );
 
 				if ( false == is_numeric( $has_error ) && false == is_bool( $has_error ) ) {
+					$errors[] = $has_error;
+				}
+			}
+
+			// The rewrite rules have the cache location in them.
+			if ( $cache_path !== $old_cache_path && $wp_cache_mod_rewrite ) {
+				$has_error = $this->save_expert_mode();
+				if ( null !== $has_error ) {
 					$errors[] = $has_error;
 				}
 			}
@@ -140,7 +156,11 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 	protected function set_wp_cache_location( $value ) {
 		global $cache_path;
 
-		if ( $value != '' && ( ! isset( $cache_path ) || $value != $cache_path ) ) {
+		if ( isset( $cache_path ) && $value === $cache_path ) {
+			return;
+		}
+
+		if ( $value != '' ) {
 			$dir = realpath( trailingslashit( dirname( $value ) ) );
 			if ( $dir == false ) {
 				$dir = WP_CONTENT_DIR . '/cache/';
@@ -190,11 +210,22 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 	}
 
 	/**
+	 * Turn on expert mode, or simple mode if expert mode can't serve the cache from where it is.
+	 *
+	 * @return string|null Error message if simple mode was saved instead.
+	 */
+	private function save_expert_mode() {
+		if ( wpsc_save_delivery_method( true ) ) {
+			return null;
+		}
+
+		return __( "The cache location is outside your site's document root, so expert mode can't serve files from it. Simple mode was saved instead.", 'wp-super-cache' );
+	}
+
+	/**
 	 * @param mixed $value
 	 */
 	protected function set_super_cache_enabled( $value ) {
-		global $wp_cache_mod_rewrite;
-
 		if ( is_numeric( $value ) == false ) {
 			$types = array( 'wpcache' => 0, 'mod_rewrite' => 1, 'PHP' => 2 );
 			if ( isset( $types[ $value ] ) ) {
@@ -209,18 +240,15 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 
 		} else {
 			wp_super_cache_enable();
-			$wp_cache_mod_rewrite = 0; // PHP recommended
 
-			if ( $value == 1 ) { // mod_rewrite
-				$wp_cache_mod_rewrite = 1;
-				add_mod_rewrite_rules();
-
-			} elseif( $value == 2 ) { // PHP
-				remove_mod_rewrite_rules();
-
+			if ( 1 === (int) $value ) { // mod_rewrite
+				$has_error = $this->save_expert_mode();
+				if ( null !== $has_error ) {
+					return $has_error;
+				}
+			} else { // PHP recommended
+				wpsc_save_delivery_method( false );
 			}
-
-			wp_cache_setting( 'wp_cache_mod_rewrite', $wp_cache_mod_rewrite );
 		}
 		return true;
 	}

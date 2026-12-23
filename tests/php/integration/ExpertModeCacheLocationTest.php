@@ -253,4 +253,87 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'outside your site&#8217;s document root', $this->notices() );
 		$this->assertSame( 1, $this->saved_delivery_method() );
 	}
+
+	/**
+	 * Save settings over the REST API.
+	 *
+	 * @param array $settings Settings to change.
+	 * @return mixed Response data: the settings, or a list of errors.
+	 */
+	private function save_over_rest( array $settings ) {
+		$this->visit_settings_page();
+		$request = new WP_REST_Request( 'POST', '/wp-super-cache/v1/settings' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $settings ) );
+		return rest_do_request( $request )->get_data();
+	}
+
+	/**
+	 * The REST API falls back to simple mode as well, whichever setting puts the two at odds.
+	 *
+	 * @dataProvider rest_settings_that_need_a_fallback
+	 *
+	 * @param string $location Cache location to start from, relative to the test's temporary directory.
+	 * @param array  $settings Settings to save. A cache_path is relative too.
+	 */
+	public function test_rest_api_saves_simple_mode_with_a_cache_outside_the_document_root( $location, $settings ) {
+		add_mod_rewrite_rules();
+		wp_cache_setting( 'wp_cache_mod_rewrite', 1 );
+		$GLOBALS['cache_path'] = $this->base . $location;
+		if ( isset( $settings['cache_path'] ) ) {
+			$settings['cache_path'] = $this->base . $settings['cache_path'];
+		}
+
+		// The response has a null for each setting saved without an error.
+		$errors = array_values( array_filter( $this->save_over_rest( $settings ) ) );
+
+		$this->assertSame( 0, $this->saved_delivery_method() );
+		$this->assertStringNotContainsString( 'supercache/', $this->htaccess() );
+		$this->assertCount( 1, $errors );
+		$this->assertStringContainsString( 'outside your site', $errors[0] );
+	}
+
+	/**
+	 * Starting location and the settings saved.
+	 *
+	 * @return array
+	 */
+	public function rest_settings_that_need_a_fallback() {
+		return array(
+			'choosing expert mode' => array( '/private/', array( 'cache_type' => 'mod_rewrite' ) ),
+			'moving the cache out' => array( '/public/super-cache/', array( 'cache_path' => '/private/' ) ),
+			'both at once'         => array(
+				'/public/super-cache/',
+				array(
+					'cache_type' => 'mod_rewrite',
+					'cache_path' => '/private/',
+				),
+			),
+		);
+	}
+
+	/**
+	 * Moving the cache over the REST API moves the rules with it, or Apache would
+	 * go on serving old files from the previous location.
+	 */
+	public function test_moving_the_cache_over_rest_updates_the_rules() {
+		mkdir( $this->root . '/moved' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
+		add_mod_rewrite_rules();
+
+		$this->save_over_rest( array( 'cache_path' => $this->root . '/moved/' ) );
+
+		$this->assertStringContainsString( '"/moved/supercache/%{SERVER_NAME}/$1/index.html"', $this->htaccess() );
+		$this->assertStringNotContainsString( '/super-cache/', $this->htaccess() );
+	}
+
+	/**
+	 * Saving the location a site already has doesn't move its cache to the default one.
+	 */
+	public function test_saving_the_same_cache_location_over_rest_keeps_it() {
+		$location = $GLOBALS['cache_path'];
+
+		$this->save_over_rest( array( 'cache_path' => $location ) );
+
+		$this->assertSame( $location, $GLOBALS['cache_path'] );
+	}
 }
