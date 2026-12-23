@@ -14,14 +14,20 @@ Release notes go in a `### Release Notes` section of the PR description. There i
 
 ### Review before you ask for review
 
-Before you open a PR, and again after each round of changes, review your own diff and fix what the review finds:
+Do not open a PR or mark the work complete until you have reviewed the entire branch against `trunk`. Repeat the review after each round of changes. If you cannot complete the review, explain what blocked it to the contributor and stop before opening the PR.
 
 1. Simplify first, because simplifying can introduce bugs of its own. In Claude Code, run `/simplify`.
-2. Then review the branch against `trunk`, with the issue the PR fixes as its requirements. Use the `requesting-code-review` skill from [superpowers](https://github.com/obra/superpowers/tree/main), which works in Claude Code, Codex and other agents. In Claude Code, `/code-review` also works.
+2. Then ask a separate reviewer subagent to review the full diff if one is available. Otherwise, review it yourself. Check the change against the linked issue or, if there is none, the contributor’s request. Use the `requesting-code-review` skill from [superpowers](https://github.com/obra/superpowers/tree/main), which works in Claude Code, Codex and other agents. In Claude Code, `/code-review` also works.
 
 Without these, use your tool's equivalents: a pass for needless complexity, then a code review for correctness, security, and whether the change does what the issue asks.
 
 Repeat both steps until only minor findings, or none, are left. Fix the bugs your change introduces. If the review finds a bug that was there before your change, open an issue for it or mention it in the PR description; don't widen the PR to fix it.
+
+In the PR description, summarize what the review found and what you fixed. If there were no findings, say so.
+
+### Automatic review on GitHub
+
+Maintainers can enable [Codex automatic review](https://developers.openai.com/codex/integrations/github/) for `Automattic/wp-super-cache` by selecting **All PRs** under **Review code** in Codex settings. This separate review runs on GitHub after submission. Contributors still need to complete the pre-PR review above.
 
 ### Test your fix
 

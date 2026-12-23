@@ -4,6 +4,10 @@ Fixes #
 
 <!-- What was wrong, and what the PR changes. -->
 
+## Pre-PR review
+
+<!-- Summarize findings from reviewing the full branch against trunk and what you fixed. If there were no findings, say so. -->
+
 ## How I tested it
 
 <!--
