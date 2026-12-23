@@ -3,7 +3,8 @@
  * With debug logging on, the debug log says what cleared the whole cache.
  *
  * The log is kept in the cache directory, so a full clear used to delete it,
- * with the line saying that the cache was being cleared. See #1115.
+ * with the line saying that the cache was being cleared. See #1115. Garbage
+ * collection deleted it too, if nothing had been logged for a while. See #1187.
  *
  * Integration tier: needs real hooks, posts and a real filesystem.
  *
@@ -228,6 +229,36 @@ class FullCacheClearLogTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Clearing cache for post', $this->log() );
 		$this->assertSame( array(), $this->clear_lines() );
+	}
+
+	/** Runs garbage collection, with both debug logs last written to two hours ago. */
+	private function collect_garbage_two_hours_later() {
+		$this->override_globals( array( 'cache_max_time' => HOUR_IN_SECONDS ) );
+		foreach ( array( self::LOG, self::OLD_LOG ) as $file ) {
+			touch( self::$cache_path . $file, time() - 2 * HOUR_IN_SECONDS ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- test fixture.
+		}
+
+		wp_cache_phase2_clean_expired( 'wp-cache-' );
+	}
+
+	/** Limited to one IP address, the log can go unused for hours. Garbage collection leaves it alone. */
+	public function test_garbage_collection_keeps_a_debug_log_that_has_been_idle() {
+		wp_cache_debug( 'an entry from hours ago' );
+		$GLOBALS['wp_cache_debug_ip'] = '192.0.2.1';
+
+		$this->collect_garbage_two_hours_later();
+
+		$this->assertStringContainsString( 'an entry from hours ago', $this->log() );
+		$this->assertFileDoesNotExist( self::$cache_path . self::OLD_LOG );
+	}
+
+	/** With logging off, garbage collection deletes an expired debug log, as it always has. */
+	public function test_with_logging_off_garbage_collection_deletes_an_expired_debug_log() {
+		$GLOBALS['wp_super_cache_debug'] = 0;
+
+		$this->collect_garbage_two_hours_later();
+
+		$this->assertFileDoesNotExist( self::$cache_path . self::LOG );
 	}
 
 	/** With logging off, a full clear deletes the debug log, as it always has. */

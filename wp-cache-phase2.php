@@ -1598,8 +1598,9 @@ function wpsc_get_protected_directories() {
 /**
  * The debug log and its viewer, while debug logging is on.
  *
- * They're kept in the cache directory, and have to survive a full clear for the
- * log to say what asked for it. See #1115.
+ * They're kept in the cache directory, and have to survive a full clear, for the
+ * log to say what asked for it (#1115), and garbage collection, however long ago
+ * they were written to (#1187).
  *
  * @since $$next-version$$
  *
@@ -3456,7 +3457,8 @@ function wp_cache_phase2_clean_expired( $file_prefix, $force = false ) {
 
 	$now = time();
 	wp_cache_debug( "Cleaning expired cache files in $blog_cache_dir", 2 );
-	$deleted = 0;
+	$deleted         = 0;
+	$debug_log_files = wpsc_get_active_debug_log_files();
 	if ( ( $handle = @opendir( $blog_cache_dir ) ) ) {
 		while ( false !== ( $file = readdir( $handle ) ) ) {
 			if ( preg_match( "/^$file_prefix/", $file ) &&
@@ -3468,7 +3470,7 @@ function wp_cache_phase2_clean_expired( $file_prefix, $force = false ) {
 			}
 			if ( $file != '.' && $file != '..' ) {
 				if ( is_dir( $blog_cache_dir . $file ) == false && ( @filemtime( $blog_cache_dir . $file ) + $cache_max_time ) <= $now ) {
-					if ( substr( $file, -9 ) != '.htaccess' && $file != 'index.html' ) {
+					if ( substr( $file, -9 ) !== '.htaccess' && $file !== 'index.html' && ! in_array( realpath( $blog_cache_dir . $file ), $debug_log_files, true ) ) {
 						@unlink( $blog_cache_dir . $file );
 						wp_cache_debug( "Deleting $blog_cache_dir{$file}, older than $cache_max_time seconds", 5 );
 					}
