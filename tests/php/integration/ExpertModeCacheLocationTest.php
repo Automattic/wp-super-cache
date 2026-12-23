@@ -392,6 +392,35 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Apache follows rules left behind in simple mode even while caching is off, as it
+	 * is after a reset, so the owner goes on being told until they're gone.
+	 */
+	public function test_the_owner_is_told_about_rules_left_behind_while_caching_is_off() {
+		add_mod_rewrite_rules();
+		$GLOBALS['cache_enabled']        = false;
+		$GLOBALS['wp_cache_mod_rewrite'] = 0;
+		$this->visit_settings_page();
+		$this->assertStringContainsString( 'old rules are still in ' . $this->root . '/.htaccess', $this->notices() );
+
+		remove_mod_rewrite_rules();
+
+		$this->assertSame( '', $this->notices() );
+	}
+
+	/**
+	 * With an expired nonce nothing is reset, so the notice about the rules still shows.
+	 */
+	public function test_a_reset_with_an_expired_nonce_does_not_hide_the_notice() {
+		add_mod_rewrite_rules();
+		$this->move_cache_in_document_root();
+		$this->visit_settings_page();
+		$_REQUEST['_wpnonce']          = 'expired';
+		$_REQUEST['wp_restore_config'] = '';
+
+		$this->assertStringContainsString( 'Rewrite rules must be updated', $this->notices() );
+	}
+
+	/**
 	 * Save settings over the REST API.
 	 *
 	 * @param array $settings Settings to change.

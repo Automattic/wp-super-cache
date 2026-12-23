@@ -80,7 +80,7 @@ function wpsc_expert_mode_notice() {
 	}
 
 	// The page is about to restore the default configuration, and says if the rules couldn't be removed.
-	if ( isset( $_REQUEST['wp_restore_config'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only checks which form was sent.
+	if ( isset( $_REQUEST['wp_restore_config'], $_REQUEST['_wpnonce'] ) && wp_verify_nonce( sanitize_key( $_REQUEST['_wpnonce'] ), 'wp-cache' ) ) {
 		return;
 	}
 
@@ -97,7 +97,8 @@ function wpsc_expert_mode_notice() {
 		} else {
 			$message .= __( 'Simple mode was saved instead, so cached files are served by PHP.', 'wp-super-cache' );
 		}
-	} elseif ( ! $cache_enabled ) {
+	} elseif ( ! $cache_enabled && $wp_cache_mod_rewrite ) {
+		// In simple mode there should be no rules, and Apache follows any left behind even while caching is off.
 		return;
 	} elseif ( $wp_cache_mod_rewrite && ! wpsc_expert_mode_can_serve_cache() ) {
 		$heading = $cannot_use_expert;
