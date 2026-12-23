@@ -66,9 +66,13 @@ function wpsupercache_uninstall() {
 }
 
 function wpsupercache_deactivate() {
-	global $wp_cache_config_file, $wpsc_advanced_cache_filename, $cache_path;
+	global $wp_cache_config_file, $wpsc_advanced_cache_filename, $cache_path, $wp_super_cache_debug;
 
 	wpsc_remove_advanced_cache();
+
+	// A full clear keeps the debug log while logging is on, but here it goes too.
+	// Only for this request: the setting is still in the config file.
+	$wp_super_cache_debug = 0;
 
 	if ( ! empty( $cache_path ) ) {
 		prune_super_cache( $cache_path, true );

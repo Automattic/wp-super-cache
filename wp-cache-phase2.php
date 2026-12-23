@@ -885,6 +885,18 @@ function wp_cache_check_mobile( $cache_key ) {
 }
 
 /**
+ * Name of the debug log in the cache directory.
+ *
+ * @since $$next-version$$
+ *
+ * @return string
+ */
+function wpsc_get_debug_log_filename() {
+	global $wp_cache_debug_log;
+	return str_replace( '/', '', str_replace( '..', '', $wp_cache_debug_log ) );
+}
+
+/**
  * Add a log message to the file, if debugging is turned on
  *
  * @param $message string The message that should be added to the log
@@ -927,7 +939,7 @@ function wp_cache_debug( $message, $level = 1 ) {
 	// Log message: Date URI Message
 	$log_message = date( 'H:i:s' ) . ' ' . getmypid() . " {$_SERVER['REQUEST_URI']} {$message}" . PHP_EOL;
 	// path to the log file in the cache folder
-	$log_file = $cache_path . str_replace( '/', '', str_replace( '..', '', $wp_cache_debug_log ) );
+	$log_file = $cache_path . wpsc_get_debug_log_filename();
 
 	if ( ! file_exists( $log_file ) && function_exists( 'wpsc_create_debug_log' ) ) {
 		global $wp_cache_debug_username;
@@ -1567,17 +1579,42 @@ function wpsc_get_protected_directories() {
 	global $cache_path, $blog_cache_dir;
 	return apply_filters(
 		'wpsc_protected_directories',
-		array(
-			$cache_path . '.htaccess',
-			$cache_path . 'index.html',
-			$blog_cache_dir,
-			$blog_cache_dir . 'index.html',
-			$blog_cache_dir . 'meta',
-			$blog_cache_dir . 'meta/index.html',
-			$cache_path . 'supercache/index.html',
-			$cache_path . 'supercache',
+		array_merge(
+			array(
+				$cache_path . '.htaccess',
+				$cache_path . 'index.html',
+				$blog_cache_dir,
+				$blog_cache_dir . 'index.html',
+				$blog_cache_dir . 'meta',
+				$blog_cache_dir . 'meta/index.html',
+				$cache_path . 'supercache/index.html',
+				$cache_path . 'supercache',
+			),
+			wpsc_get_active_debug_log_files()
 		)
 	);
+}
+
+/**
+ * The debug log and its viewer, while debug logging is on.
+ *
+ * They're kept in the cache directory, and have to survive a full clear for the
+ * log to say what asked for it. See #1115.
+ *
+ * @since $$next-version$$
+ *
+ * @return string[] Real paths, as prune_super_cache() compares them. Empty when logging is off.
+ */
+function wpsc_get_active_debug_log_files() {
+	global $cache_path, $wp_super_cache_debug, $wp_cache_debug_log;
+
+	if ( empty( $wp_super_cache_debug ) || empty( $wp_cache_debug_log ) ) {
+		return array();
+	}
+
+	$log = wpsc_get_debug_log_filename();
+
+	return array_filter( array_map( 'realpath', array( $cache_path . $log, $cache_path . 'view_' . $log ) ) );
 }
 
 function wpsc_debug_username() {
@@ -3151,6 +3188,91 @@ function wp_cache_phase2_clean_cache( $file_prefix ) {
 }
 
 function prune_super_cache( $directory, $force = false, $rename = false ) {
+	if ( $force && ! $rename && ! empty( $GLOBALS['wp_super_cache_debug'] ) && wpsc_is_whole_cache( $directory ) ) {
+		wpsc_log_full_clear();
+	}
+	return wpsc_prune_files( $directory, $force, $rename );
+}
+
+/**
+ * Whether a directory holds all the cached pages of this site, or of every site.
+ *
+ * @since $$next-version$$
+ *
+ * @param string $directory Directory to check.
+ * @return bool
+ */
+function wpsc_is_whole_cache( $directory ) {
+	global $cache_path;
+
+	$directory = realpath( $directory );
+	return $directory && in_array(
+		$directory,
+		array( realpath( $cache_path ), realpath( $cache_path . 'supercache' ), realpath( get_supercache_dir() ) ),
+		true
+	);
+}
+
+/**
+ * Log which hook was running, and which functions were called, when the whole
+ * cache was cleared.
+ *
+ * A function that clears the cache calls this once, then wpsc_prune_files()
+ * rather than prune_super_cache(), which would log the clear again. See #1115.
+ *
+ * Only names are logged, never arguments or file paths, because people post
+ * these logs in public.
+ *
+ * @since $$next-version$$
+ */
+function wpsc_log_full_clear() {
+	global $wp_super_cache_debug, $wp_current_filter;
+
+	if ( empty( $wp_super_cache_debug ) ) {
+		return;
+	}
+
+	$plumbing  = array( 'include', 'include_once', 'require', 'require_once', 'call_user_func', 'call_user_func_array', 'do_action', 'do_action_ref_array', 'apply_filters', 'apply_filters_ref_array' );
+	$functions = array();
+	$in_hook   = null;
+
+	// Not debug_backtrace(): a host can disable it, and calling it then is a fatal error.
+	foreach ( array_slice( ( new Exception() )->getTrace(), 1 ) as $call ) {
+		$class = isset( $call['class'] ) ? $call['class'] : '';
+		if ( 'WP_Hook' === $class ) {
+			// The calls run from the innermost out, so the last of these is the outermost hook.
+			$in_hook = count( $functions );
+			continue;
+		}
+		if ( '' === $class && in_array( $call['function'], $plumbing, true ) ) {
+			continue;
+		}
+
+		// The names of anonymous classes, and of closures from PHP 8.4, include the file they're in.
+		$class       = preg_replace( '/\0.*$/s', '', $class );
+		$function    = preg_replace( '/\{closure:.*\}$/s', '{closure}', $call['function'] );
+		$functions[] = '' === $class ? $function : $class . '::' . $function;
+	}
+
+	// What WordPress did before it ran the hook doesn't say who asked for the clear.
+	$functions = array_reverse( array_slice( $functions, 0, $in_hook ) );
+	$during    = empty( $wp_current_filter ) ? '' : ' during ' . implode( ' > ', $wp_current_filter );
+
+	wp_cache_debug( "Cache cleared{$during} by: " . implode( ' > ', $functions ) );
+}
+
+/**
+ * Does the work of prune_super_cache(), calling itself for each directory.
+ *
+ * @since $$next-version$$
+ *
+ * @param string        $directory             File or directory to prune.
+ * @param bool          $force                 Delete files that haven't expired too.
+ * @param bool          $rename                Keep files to serve while they're rebuilt, instead of deleting them.
+ * @param string[]|null $protected_directories Files and directories to keep. Null for wpsc_get_protected_directories().
+ * @return int|false Number of files deleted so far in this request, or false if there's nothing to prune.
+ */
+function wpsc_prune_files( $directory, $force = false, $rename = false, $protected_directories = null ) {
 
 	// Don't prune a NULL/empty directory.
 	if ( null === $directory || '' === $directory ) {
@@ -3159,8 +3281,7 @@ function prune_super_cache( $directory, $force = false, $rename = false ) {
 	}
 
 	global $cache_max_time, $cache_path, $blog_cache_dir;
-	static $log                   = 0;
-	static $protected_directories = '';
+	static $log = 0;
 
 	$dir       = $directory;
 	$directory = wpsc_get_realpath( $directory );
@@ -3183,7 +3304,7 @@ function prune_super_cache( $directory, $force = false, $rename = false ) {
 
 	$now = time();
 
-	if ( $protected_directories == '' ) {
+	if ( null === $protected_directories ) {
 		$protected_directories = wpsc_get_protected_directories();
 	}
 
@@ -3195,7 +3316,7 @@ function prune_super_cache( $directory, $force = false, $rename = false ) {
 					continue;
 				}
 				$entry = $directory . $entry;
-				prune_super_cache( $entry, $force, $rename );
+				wpsc_prune_files( $entry, $force, $rename, $protected_directories );
 				// If entry is a directory, AND it's not a protected one, AND we're either forcing the delete, OR the file is out of date,
 				if ( is_dir( $entry ) && ! in_array( $entry, $protected_directories ) && ( $force || @filemtime( $entry ) + $cache_max_time <= $now ) ) {
 					$donotdelete = false;
@@ -3601,14 +3722,16 @@ function wp_cache_clear_cache( $blog_id = 0 ) {
 	// single-site path instead of reaching get_blog_option() via the blog branch.
 	$blog_id = (int) $blog_id;
 
+	wpsc_log_full_clear();
+
 	if ( $blog_id == 0 ) {
 		wp_cache_debug( 'Clearing all cached files in wp_cache_clear_cache()', 4 );
-		prune_super_cache( $cache_path . 'supercache/', true );
-		prune_super_cache( $cache_path, true );
+		wpsc_prune_files( $cache_path . 'supercache/', true );
+		wpsc_prune_files( $cache_path, true );
 	} else {
 		wp_cache_debug( "Clearing all cached files for blog $blog_id in wp_cache_clear_cache()", 4 );
-		prune_super_cache( get_supercache_dir( $blog_id ), true );
-		prune_super_cache( $cache_path . 'blogs/', true );
+		wpsc_prune_files( get_supercache_dir( $blog_id ), true );
+		wpsc_prune_files( $cache_path . 'blogs/', true );
 	}
 
 	do_action( 'wp_cache_cleared' );
@@ -3921,8 +4044,9 @@ function wp_cache_post_edit( $post_id ) {
 	$last_post_edited = $post_id;
 	if ( $wp_cache_clear_on_post_edit ) {
 		wp_cache_debug( "wp_cache_post_edit: Clearing cache $blog_cache_dir and {$cache_path}supercache/ on post edit per config.", 2 );
-		prune_super_cache( $blog_cache_dir, true );
-		prune_super_cache( get_supercache_dir(), true );
+		wpsc_log_full_clear();
+		wpsc_prune_files( $blog_cache_dir, true );
+		wpsc_prune_files( get_supercache_dir(), true );
 
 		do_action( 'wp_cache_cleared' );
 	} else {
