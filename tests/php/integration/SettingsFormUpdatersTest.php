@@ -228,6 +228,9 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 			'slashed quotes stored escaped' => array( addslashes( 'Rachel\'s "best" shop' ), 'Rachel&#039;s &quot;best&quot; shop' ),
 			'ampersand stored escaped'      => array( 'Fish & Chips', 'Fish &amp; Chips' ),
 			'tags removed'                  => array( '<strong>Welcome</strong> home', 'Welcome home' ),
+			'line breaks removed'           => array( "Welcome\r\nhome", 'Welcome home' ),
+			'percent-encoded space kept'    => array( 'docs/My%20Page', 'docs/My%20Page' ),
+			'percent before letters kept'   => array( '100%Baumwolle', '100%Baumwolle' ),
 		);
 	}
 

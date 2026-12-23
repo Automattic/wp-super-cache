@@ -378,10 +378,12 @@ function wpsc_update_debug_settings() {
 		if ( isset( $_POST[ 'wp_super_cache_front_page_text' ] ) ) {
 			/*
 			 * Keep the text as entered, spaces included: it is matched against the front page.
+			 * Only tags and line breaks are removed. sanitize_text_field() isn't used because it
+			 * also removes a `%` followed by two hex digits, as in `%20`, which can be on the page.
 			 * wp_cache_setting() writes it to the config file safely. It is HTML-escaped
 			 * because the check searches the page's HTML, where `&` appears as `&amp;`.
 			 */
-			$wp_super_cache_front_page_text = esc_html( sanitize_text_field( wp_unslash( $_POST['wp_super_cache_front_page_text'] ) ) );
+			$wp_super_cache_front_page_text = esc_html( trim( wp_strip_all_tags( wp_unslash( $_POST['wp_super_cache_front_page_text'] ), true ) ) );
 		} else {
 			$wp_super_cache_front_page_text = '';
 		}
