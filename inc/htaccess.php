@@ -157,6 +157,49 @@ function wpsc_get_cache_url_path() {
 }
 
 /**
+ * Whether expert mode can serve files from the current cache location.
+ *
+ * Nginx doesn't read .htaccess. Its rules are written by hand and can serve
+ * files from anywhere, so the location doesn't matter there.
+ *
+ * @since $$next-version$$
+ *
+ * @return bool
+ */
+function wpsc_expert_mode_can_serve_cache() {
+	global $is_nginx;
+
+	return $is_nginx || false !== wpsc_get_cache_url_path();
+}
+
+/**
+ * Save the cache delivery method and add or remove the rewrite rules to match.
+ *
+ * Simple mode is saved if expert mode can't serve the cache from where it is.
+ *
+ * @since $$next-version$$
+ *
+ * @param bool $expert True for expert mode, false for simple mode.
+ * @return bool False if expert mode was asked for and simple mode was saved instead.
+ */
+function wpsc_save_delivery_method( $expert ) {
+	global $wp_cache_mod_rewrite, $wpsc_expert_mode_refused;
+
+	$wpsc_expert_mode_refused = $expert && ! wpsc_expert_mode_can_serve_cache();
+
+	if ( $expert && ! $wpsc_expert_mode_refused ) {
+		$wp_cache_mod_rewrite = 1;
+		add_mod_rewrite_rules();
+	} else {
+		$wp_cache_mod_rewrite = 0; // cache files served by PHP
+		remove_mod_rewrite_rules();
+	}
+	wp_cache_setting( 'wp_cache_mod_rewrite', $wp_cache_mod_rewrite );
+
+	return ! $wpsc_expert_mode_refused;
+}
+
+/**
  * Get the part of a path below a directory.
  *
  * @since $$next-version$$

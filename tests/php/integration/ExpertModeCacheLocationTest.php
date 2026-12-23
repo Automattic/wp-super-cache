@@ -175,4 +175,82 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 			'name starts like the web root' => array( '/public-cache/' ),
 		);
 	}
+
+	/** Sign in as an administrator on the plugin's settings page. */
+	private function visit_settings_page() {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user_id );
+		}
+		wp_set_current_user( $user_id );
+		$_GET['page'] = 'wpsupercache';
+	}
+
+	/**
+	 * Save the Advanced settings form with expert mode selected.
+	 *
+	 * @param string $location Cache location.
+	 */
+	private function save_expert_mode_with_location( $location ) {
+		$this->visit_settings_page();
+		$_REQUEST['_wpnonce'] = wp_create_nonce( 'wp-cache' );
+		$_POST                = array(
+			'action'               => 'scupdates',
+			'wp_cache_enabled'     => 1,
+			'wp_cache_mod_rewrite' => 1,
+			'wp_cache_location'    => $location,
+		);
+		wp_cache_manager_updates();
+	}
+
+	/** Admin notices shown on the current page. */
+	private function notices() {
+		ob_start();
+		do_action( 'all_admin_notices' );
+		return ob_get_clean();
+	}
+
+	/** The delivery method saved in the config file: 1 for expert, 0 for simple. */
+	private function saved_delivery_method() {
+		include $this->base . '/wp-cache-config.php';
+		return $wp_cache_mod_rewrite;
+	}
+
+	/**
+	 * Expert mode can't serve a cache outside the document root, so simple mode is
+	 * saved, the rules go, and the user is told why.
+	 */
+	public function test_saving_expert_mode_with_a_cache_outside_the_document_root_saves_simple_mode() {
+		add_mod_rewrite_rules();
+
+		$this->save_expert_mode_with_location( $this->base . '/private/' );
+
+		$this->assertSame( 0, $this->saved_delivery_method() );
+		$this->assertStringNotContainsString( 'supercache/', $this->htaccess() );
+		$this->assertStringContainsString( 'Simple mode was saved instead', $this->notices() );
+	}
+
+	/**
+	 * Nginx doesn't read .htaccess, and its own rules can serve a cache from anywhere.
+	 */
+	public function test_nginx_keeps_expert_mode_with_a_cache_outside_the_document_root() {
+		$GLOBALS['is_nginx'] = true;
+
+		$this->save_expert_mode_with_location( $this->base . '/private/' );
+
+		$this->assertSame( 1, $this->saved_delivery_method() );
+		$this->assertSame( '', $this->notices() );
+	}
+
+	/**
+	 * A site already in this state is told about it, and nothing changes until its owner acts.
+	 */
+	public function test_a_site_already_in_expert_mode_with_a_cache_outside_the_document_root_sees_a_notice() {
+		$GLOBALS['cache_path'] = $this->base . '/private/';
+		wp_cache_setting( 'wp_cache_mod_rewrite', 1 );
+		$this->visit_settings_page();
+
+		$this->assertStringContainsString( 'outside your site&#8217;s document root', $this->notices() );
+		$this->assertSame( 1, $this->saved_delivery_method() );
+	}
 }

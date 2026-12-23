@@ -65,6 +65,33 @@ function wp_cache_index_notice() {
 }
 add_action( 'admin_notices', 'wp_cache_index_notice' );
 
+/**
+ * Tell the site owner on the settings page when expert mode can't serve the cache from where it is.
+ *
+ * @since $$next-version$$
+ */
+function wpsc_expert_mode_notice() {
+	global $cache_enabled, $cache_path, $wp_cache_mod_rewrite, $wpsc_expert_mode_refused;
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only checks which page this is.
+	if ( ! isset( $_GET['page'] ) || 'wpsupercache' !== $_GET['page'] || ! wpsupercache_site_admin() ) {
+		return;
+	}
+
+	if ( ! empty( $wpsc_expert_mode_refused ) ) {
+		$advice = __( 'Simple mode was saved instead, so cached files are served by PHP.', 'wp-super-cache' );
+	} elseif ( $cache_enabled && $wp_cache_mod_rewrite && ! wpsc_expert_mode_can_serve_cache() ) {
+		$advice = __( 'Please choose simple mode on the Advanced Settings page, or move the cache inside the document root. Until then, the plugin&#8217;s old rules in .htaccess may serve out of date pages from the previous cache location. Saving simple mode, or clicking &#8220;Update Mod_Rewrite Rules&#8221;, removes them.', 'wp-super-cache' );
+	} else {
+		return;
+	}
+
+	echo '<div class="notice notice-warning"><h4>' . esc_html__( 'Expert mode can&#8217;t be used with this cache location', 'wp-super-cache' ) . '</h4>';
+	/* translators: %s is the path to the cache directory. */
+	echo '<p>' . sprintf( esc_html__( 'The cache location %s is outside your site&#8217;s document root, so mod_rewrite rules in .htaccess can&#8217;t serve files from it.', 'wp-super-cache' ), '<code>' . esc_html( $cache_path ) . '</code>' ) . ' ' . esc_html( $advice ) . '</p></div>';
+}
+add_action( 'all_admin_notices', 'wpsc_expert_mode_notice' );
+
 function wpsc_config_file_notices() {
 	global $wp_cache_config_file;
 	if ( ! isset( $_GET['page'] ) || $_GET['page'] != 'wpsupercache' ) {
