@@ -176,6 +176,19 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * The plugin won't add rules to an .htaccess with no WordPress rules, but taking them out is safe.
+	 */
+	public function test_rules_are_removed_when_htaccess_has_no_wordpress_rules() {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- local test file.
+		file_put_contents( $this->root . '/.htaccess', "# BEGIN WPSuperCache\nRewriteRule ^(.*) \"/wp-content/cache/supercache/$1/index.html\" [L]\n# END WPSuperCache\n" );
+		$GLOBALS['cache_path'] = $this->base . '/private/';
+
+		add_mod_rewrite_rules();
+
+		$this->assertStringNotContainsString( 'supercache/', $this->htaccess() );
+	}
+
 	/** Sign in as an administrator on the plugin's settings page. */
 	private function visit_settings_page() {
 		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
@@ -335,5 +348,20 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		$this->save_over_rest( array( 'cache_path' => $location ) );
 
 		$this->assertSame( $location, $GLOBALS['cache_path'] );
+	}
+
+	/**
+	 * The manual instructions name the file the plugin itself writes the gzip rules to.
+	 */
+	public function test_manual_instructions_put_the_gzip_rules_in_the_cache_location() {
+		if ( ! defined( 'SUBMITDISABLED' ) ) {
+			define( 'SUBMITDISABLED', ' ' );
+		}
+
+		ob_start();
+		wpsc_update_htaccess_form( false );
+		$instructions = ob_get_clean();
+
+		$this->assertStringContainsString( 'Rules must be added to ' . $this->root . '/super-cache/.htaccess too:', $instructions );
 	}
 }
