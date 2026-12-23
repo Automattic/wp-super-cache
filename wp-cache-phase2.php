@@ -1805,7 +1805,7 @@ function wp_cache_replace_line( $old, $new, $my_file ) {
 		 */
 		$done = false;
 		foreach ( (array) $lines as $line ) {
-			if ( $done || ! preg_match( '/^(if\ \(\ \!\ )?define|\$|\?>|^\s*(\/\/|#)\s*BEGIN\s/', $line ) ) {
+			if ( $done || ! preg_match( '/^(if\ \(\ \!\ )?define|\$|\?>|^\s*(\/\/|#)\s*BEGIN\s/i', $line ) ) {
 				fwrite( $fd, $line );
 			} else {
 				fwrite( $fd, "$new\n" );

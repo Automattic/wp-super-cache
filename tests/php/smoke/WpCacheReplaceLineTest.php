@@ -62,28 +62,33 @@ class WpCacheReplaceLineTest extends TestCase {
 	 */
 	public function provide_marker_blocks() {
 		return array(
-			'iThemes Security' => array(
+			'iThemes Security'  => array(
 				"// BEGIN iThemes Security - Do not modify or remove this line\n" .
 				"// iThemes Security Config Details: 2\n" .
 				"define( 'DISALLOW_FILE_EDIT', true ); // Disable File Editor - Security > Settings > WordPress Tweaks > File Editor\n" .
 				"// END iThemes Security - Do not modify or remove this line\n",
 			),
-			'Solid Security'   => array(
+			'Solid Security'    => array(
 				"// BEGIN Solid Security - Do not modify or remove this line\n" .
 				"// Solid Security Config Details: 2\n" .
 				"define( 'DISALLOW_FILE_EDIT', true ); // Disable File Editor - Security > Settings > WordPress Tweaks > File Editor\n" .
 				"// END Solid Security - Do not modify or remove this line\n",
 			),
-			'Kadence Security' => array(
+			'Kadence Security'  => array(
 				"// BEGIN Kadence Security - Do not modify or remove this line\n" .
 				"// Kadence Security Config Details: 2\n" .
 				"define( 'DISALLOW_FILE_EDIT', true ); // Disable File Editor - Security > Settings > WordPress Tweaks > File Editor\n" .
 				"// END Kadence Security - Do not modify or remove this line\n",
 			),
-			'hash markers'     => array(
+			'hash markers'      => array(
 				"# BEGIN Some Plugin\n" .
 				"define( 'SOME_PLUGIN_SETTING', true );\n" .
 				"# END Some Plugin\n",
+			),
+			'mixed-case marker' => array(
+				"//Begin Really Simple Security Server variable fix\n" .
+				"\$_SERVER[\"HTTPS\"] = \"on\";\n" .
+				"//END Really Simple Security Server variable fix\n",
 			),
 		);
 	}
