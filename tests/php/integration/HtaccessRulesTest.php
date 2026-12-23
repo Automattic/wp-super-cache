@@ -10,10 +10,8 @@
  * assertions target the behaviour-defining parts: the rewrite condition list,
  * the mobile and charset toggles, and the gzip / header / expires blocks.
  *
- * The file-writing entry points (update_mod_rewrite_rules and its add/remove
- * wrappers) read and write the real .htaccess and fetch the live URL, so they
- * are not characterized here; their rule content is produced by the generator
- * covered below and their file plumbing stays with e2e coverage.
+ * The custom-router test passes an isolated .htaccess to the real writer and
+ * controls the homepage comparison via WordPress's HTTP filter.
  *
  * Integration tier: the cluster lives in wp-cache.php and the generator calls
  * WordPress functions (get_home_path, get_bloginfo, get_option, filters).
@@ -141,5 +139,69 @@ class HtaccessRulesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( "Header set Cache-Control 'max-age=3, must-revalidate'", $gzip );
 		$this->assertStringContainsString( 'ExpiresByType text/html A3', $gzip );
 		$this->assertStringContainsString( 'Options -Indexes', $gzip );
+	}
+
+	public function test_configured_rewrite_directory_is_shared() {
+		$GLOBALS['htaccess_path'] = ABSPATH . 'custom-public-root';
+
+		try {
+			$expected = ABSPATH . 'custom-public-root/';
+			$this->assertSame( $expected, wpsc_get_rewrite_directory() );
+			$this->assertSame( $expected, wpsc_get_htaccess_info()['home_path'] );
+		} finally {
+			unset( $GLOBALS['htaccess_path'] );
+		}
+	}
+
+	public function test_updates_existing_cache_block_with_a_custom_router() {
+		// phpcs:disable WordPress.WP.AlternativeFunctions -- disposable local rewrite and cache files.
+		$directory           = trailingslashit( get_temp_dir() ) . 'wpsc-rewrite-' . wp_generate_uuid4() . '/';
+		$cache_directory     = $directory . 'page-cache/';
+		$htaccess            = $directory . '.htaccess';
+		$original_cache_path = $GLOBALS['cache_path'];
+		$before              = "Options -Indexes\n";
+		$after               = "RewriteRule ^$ /cms/index.php [L]\n";
+		$old_block           = "# BEGIN WPSuperCache\nRewriteBase /\n# END WPSuperCache\n";
+		$stable_home         = static function () {
+			return array( 'body' => 'Unchanged homepage' );
+		};
+
+		$this->assertTrue( mkdir( $cache_directory, 0700, true ) );
+		$GLOBALS['htaccess_path'] = $directory;
+		$GLOBALS['cache_path']    = $cache_directory;
+		add_filter( 'pre_http_request', $stable_home );
+
+		try {
+			file_put_contents( $htaccess, $before . $old_block . $after );
+			$this->assertTrue( update_mod_rewrite_rules() );
+			$contents = file_get_contents( $htaccess );
+
+			$this->assertStringStartsWith( $before, $contents );
+			$this->assertStringEndsWith( $after, $contents );
+			$this->assertStringNotContainsString( '# BEGIN WordPress', $contents );
+			$this->assertSame( 4, substr_count( $contents, 'RewriteCond %{QUERY_STRING} ^$' ) );
+			$this->assertTrue( update_mod_rewrite_rules() );
+			$this->assertSame( $contents, file_get_contents( $htaccess ) );
+
+			$invalid = $before . $old_block . $old_block . $after;
+			file_put_contents( $htaccess, $invalid );
+			$this->assertFalse( update_mod_rewrite_rules() );
+			$this->assertSame( $invalid, file_get_contents( $htaccess ) );
+		} finally {
+			remove_filter( 'pre_http_request', $stable_home );
+			unset( $GLOBALS['htaccess_path'] );
+			$GLOBALS['cache_path'] = $original_cache_path;
+			foreach ( glob( $cache_directory . 'htaccess.*.php' ) as $file ) {
+				unlink( $file );
+			}
+			foreach ( array( $htaccess, $cache_directory . '.htaccess' ) as $file ) {
+				if ( is_file( $file ) ) {
+					unlink( $file );
+				}
+			}
+			rmdir( $cache_directory );
+			rmdir( $directory );
+		}
+		// phpcs:enable WordPress.WP.AlternativeFunctions
 	}
 }

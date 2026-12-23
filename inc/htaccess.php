@@ -106,9 +106,36 @@ function wpsc_get_logged_in_cookie() {
 	return $logged_in_cookie;
 }
 
+/**
+ * Resolve the public directory containing the site's rewrite rules.
+ *
+ * @return string Absolute directory with a trailing slash.
+ */
+function wpsc_get_rewrite_directory() {
+	global $htaccess_path;
+
+	if ( isset( $htaccess_path ) ) {
+		return trailingslashit( $htaccess_path );
+	}
+
+	$home_path = get_home_path();
+	$document_root = $_SERVER[ 'DOCUMENT_ROOT' ] ?? '';
+	if ( '' === $document_root ) {
+		return trailingslashit( $home_path );
+	}
+
+	$home_root = wp_parse_url( get_bloginfo( 'url' ), PHP_URL_PATH );
+	$home_root = $home_root ? trailingslashit( $home_root ) : '/';
+	$public_directory = untrailingslashit( $document_root ) . $home_root;
+	if ( '/' === $home_root || is_dir( $public_directory ) ) {
+		return $public_directory;
+	}
+
+	return trailingslashit( $home_path );
+}
+
 function wpsc_get_htaccess_info() {
 	global $wp_cache_mobile_enabled, $wp_cache_mobile_prefixes, $wp_cache_mobile_browsers, $wp_cache_disable_utf8;
-	global $htaccess_path;
 
 	if ( isset( $_SERVER[ "PHP_DOCUMENT_ROOT" ] ) ) {
 		$document_root = $_SERVER[ "PHP_DOCUMENT_ROOT" ];
@@ -135,25 +162,10 @@ function wpsc_get_htaccess_info() {
 		$content_dir_root = substr( $content_dir_root, 7 );
 		$apache_root = $document_root;
 	}
-	$home_path = get_home_path();
+	$home_path = wpsc_get_rewrite_directory();
 	$home_root = parse_url(get_bloginfo('url'));
 	$home_root = isset( $home_root[ 'path' ] ) ? trailingslashit( $home_root[ 'path' ] ) : '/';
-	if ( isset( $htaccess_path ) ) {
-		$home_path = $htaccess_path;
-	} elseif (
-		$home_root == '/' &&
-		$home_path != $_SERVER[ 'DOCUMENT_ROOT' ]
-	) {
-		$home_path = $_SERVER[ 'DOCUMENT_ROOT' ];
-	} elseif (
-		$home_root != '/' &&
-		$home_path != str_replace( '//', '/', $_SERVER[ 'DOCUMENT_ROOT' ] . $home_root ) &&
-		is_dir( $_SERVER[ 'DOCUMENT_ROOT' ] . $home_root )
-	) {
-		$home_path = str_replace( '//', '/', $_SERVER[ 'DOCUMENT_ROOT' ] . $home_root );
-	}
 
-	$home_path = trailingslashit( $home_path );
 	// The rewrite rules point at supercache directories, so the home root has to
 	// be spelled the way those directories are. See #1081.
 	$home_root_lc = str_replace( '//', '/', wpsc_normalize_uri_case( $home_root ) );
@@ -317,22 +329,7 @@ function update_mod_rewrite_rules( $add_rules = true ) {
 		include_once( ABSPATH . 'wp-admin/includes/file.php' ); // get_home_path()
 		include_once( ABSPATH . 'wp-admin/includes/misc.php' ); // extract_from_markers()
 	}
-	$home_path = trailingslashit( get_home_path() );
-	$home_root = parse_url( get_bloginfo( 'url' ) );
-	$home_root = isset( $home_root[ 'path' ] ) ? trailingslashit( $home_root[ 'path' ] ) : '/';
-	if (
-		$home_root == '/' &&
-		$home_path != $_SERVER[ 'DOCUMENT_ROOT' ]
-	) {
-		$home_path = $_SERVER[ 'DOCUMENT_ROOT' ];
-	} elseif (
-		$home_root != '/' &&
-		$home_path != str_replace( '//', '/', $_SERVER[ 'DOCUMENT_ROOT' ] . $home_root ) &&
-		is_dir( $_SERVER[ 'DOCUMENT_ROOT' ] . $home_root )
-	) {
-		$home_path = str_replace( '//', '/', $_SERVER[ 'DOCUMENT_ROOT' ] . $home_root );
-	}
-	$home_path = trailingslashit( $home_path );
+	$home_path = wpsc_get_rewrite_directory();
 
 	if ( ! file_exists( $home_path . ".htaccess" ) ) {
 		$update_mod_rewrite_rules_error = ".htaccess not found: {$home_path}.htaccess";
@@ -343,13 +340,29 @@ function update_mod_rewrite_rules( $add_rules = true ) {
 	$existing_rules  = implode( "\n", extract_from_markers( $home_path . '.htaccess', 'WPSuperCache' ) );
 
 	$rules = $add_rules ? $generated_rules[ 'rules' ] : '';
+	// WordPress' extract_from_markers() omits comment lines.
+	$comparable_rules = preg_replace( '/^#[^\r\n]*\r?\n/m', '', $rules );
 
-	if ( $existing_rules == $rules ) {
+	if ( rtrim( $existing_rules, "\r\n" ) === rtrim( $comparable_rules, "\r\n" ) ) {
 		$update_mod_rewrite_rules_error = "rules have not changed";
 		return true;
 	}
 
-	if ( $generated_rules[ 'wprules' ] == '' ) {
+	$backup_file_contents = file_get_contents( $home_path . '.htaccess' );
+	if ( false === $backup_file_contents ) {
+		$update_mod_rewrite_rules_error = "Problem reading .htaccess";
+		return false;
+	}
+
+	$has_wordpress_rules = '' !== $generated_rules[ 'wprules' ];
+	// For a custom router, update only a complete, unambiguous existing cache block.
+	$cache_begin = '# BEGIN WPSuperCache';
+	$cache_end = '# END WPSuperCache';
+	if ( ! $has_wordpress_rules && (
+		1 !== substr_count( $backup_file_contents, $cache_begin ) ||
+		1 !== substr_count( $backup_file_contents, $cache_end ) ||
+		! preg_match( '/^# BEGIN WPSuperCache\r?\n.*?^# END WPSuperCache\r?$/ms', $backup_file_contents )
+	) ) {
 		$update_mod_rewrite_rules_error = "WordPress rules empty";
 		return false;
 	}
@@ -366,15 +379,18 @@ function update_mod_rewrite_rules( $add_rules = true ) {
 	}
 
 	$backup_filename      = $cache_path . 'htaccess.' . wp_rand() . '.php';
-	$backup_file_contents = file_get_contents( $home_path . '.htaccess' );
 	file_put_contents( $backup_filename, "<" . "?php die(); ?" . ">" . $backup_file_contents );
 	$existing_gzip_rules = implode( "\n", extract_from_markers( $cache_path . '.htaccess', 'supercache' ) );
 	if ( $existing_gzip_rules != $generated_rules[ 'gziprules' ] ) {
 		insert_with_markers( $cache_path . '.htaccess', 'supercache', explode( "\n", $generated_rules[ 'gziprules' ] ) );
 	}
-	$wprules = extract_from_markers( $home_path . '.htaccess', 'WordPress' );
-	wpsc_remove_marker( $home_path . '.htaccess', 'WordPress' ); // remove original WP rules so SuperCache rules go on top
-	if ( insert_with_markers( $home_path . '.htaccess', 'WPSuperCache', explode( "\n", $rules ) ) && insert_with_markers( $home_path . '.htaccess', 'WordPress', $wprules ) ) {
+	if ( $has_wordpress_rules ) {
+		$wprules = extract_from_markers( $home_path . '.htaccess', 'WordPress' );
+		wpsc_remove_marker( $home_path . '.htaccess', 'WordPress' ); // remove original WP rules so SuperCache rules go on top
+	}
+
+	$updated = insert_with_markers( $home_path . '.htaccess', 'WPSuperCache', explode( "\n", $rules ) );
+	if ( $updated && ( ! $has_wordpress_rules || insert_with_markers( $home_path . '.htaccess', 'WordPress', $wprules ) ) ) {
 		$new_page = wp_remote_get( $url, array( 'timeout' => 60, 'blocking' => true ) );
 		$restore_backup = false;
 		if ( is_wp_error( $new_page ) ) {
