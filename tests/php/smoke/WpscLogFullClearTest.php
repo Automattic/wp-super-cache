@@ -31,7 +31,7 @@ class WpscLogFullClearTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		foreach ( array( 'real/supercache/page.html', 'real/log.php', 'link' ) as $file ) {
+		foreach ( array( 'real/supercache/page.html', 'real/log.php', 'real/log-target.php', 'link' ) as $file ) {
 			if ( file_exists( $this->dir . $file ) ) {
 				unlink( $this->dir . $file );
 			}
@@ -87,6 +87,21 @@ class WpscLogFullClearTest extends TestCase {
 	/** On some hosts wp-content is a symlink, and files are deleted by their real path. */
 	public function test_the_log_survives_when_the_cache_directory_is_reached_through_a_symlink(): void {
 		$output = $this->clear_cache( $this->dir . 'link/' );
+
+		$this->assertSame( array( 'enabled' ), $output );
+		$this->assert_cleared_and_logged();
+	}
+
+	/**
+	 * Files are deleted by their real path, so the log has to be protected by its
+	 * own. A symlinked log shows that here; on Windows every log is affected,
+	 * because real paths there have backslashes.
+	 */
+	public function test_the_log_survives_when_its_real_path_is_not_the_one_the_plugin_builds(): void {
+		rename( $this->dir . 'real/log.php', $this->dir . 'real/log-target.php' );
+		symlink( $this->dir . 'real/log-target.php', $this->dir . 'real/log.php' );
+
+		$output = $this->clear_cache( $this->dir . 'real/' );
 
 		$this->assertSame( array( 'enabled' ), $output );
 		$this->assert_cleared_and_logged();

@@ -1612,14 +1612,9 @@ function wpsc_get_active_debug_log_files() {
 		return array();
 	}
 
-	$dir = wpsc_get_realpath( $cache_path );
-	if ( ! $dir ) {
-		return array();
-	}
-
 	$log = wpsc_get_debug_log_filename();
 
-	return array( $dir . '/' . $log, $dir . '/view_' . $log );
+	return array_filter( array_map( 'realpath', array( $cache_path . $log, $cache_path . 'view_' . $log ) ) );
 }
 
 function wpsc_debug_username() {
