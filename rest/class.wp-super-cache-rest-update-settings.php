@@ -51,8 +51,8 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 
 			// The rewrite rules have the cache location in them.
 			if ( $cache_path !== $old_cache_path && $wp_cache_mod_rewrite ) {
-				$has_error = $this->save_expert_mode();
-				if ( null !== $has_error ) {
+				$has_error = $this->save_delivery_method( true );
+				if ( null !== $has_error && ! in_array( $has_error, $errors, true ) ) {
 					$errors[] = $has_error;
 				}
 			}
@@ -210,16 +210,21 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 	}
 
 	/**
-	 * Turn on expert mode, or simple mode if expert mode can't serve the cache from where it is.
+	 * Turn on expert or simple mode. Simple mode is used if expert mode can't serve the cache from where it is.
 	 *
-	 * @return string|null Error message if simple mode was saved instead.
+	 * @param bool $expert True for expert mode, false for simple mode.
+	 * @return string|null Error message if simple mode was saved instead, or the rewrite rules couldn't be changed.
 	 */
-	private function save_expert_mode() {
-		if ( wpsc_save_delivery_method( true ) ) {
-			return null;
+	private function save_delivery_method( $expert ) {
+		$errors = array();
+		if ( ! wpsc_save_delivery_method( $expert ) ) {
+			$errors[] = wpsc_get_expert_mode_obstacle();
+			$errors[] = __( 'Simple mode was saved instead.', 'wp-super-cache' );
 		}
+		$errors[] = wpsc_get_rewrite_rules_problem();
 
-		return __( "The cache location is outside your site's document root, so expert mode can't serve files from it. Simple mode was saved instead.", 'wp-super-cache' );
+		$message = implode( ' ', array_filter( $errors ) );
+		return '' === $message ? null : $message;
 	}
 
 	/**
@@ -241,11 +246,8 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 		} else {
 			wp_super_cache_enable();
 
-			if ( 1 === (int) $value ) { // mod_rewrite
-				return $this->save_expert_mode() ?? true;
-			} else { // PHP recommended
-				wpsc_save_delivery_method( false );
-			}
+			// 1 is mod_rewrite, 2 is PHP (recommended).
+			return $this->save_delivery_method( 1 === (int) $value ) ?? true;
 		}
 		return true;
 	}

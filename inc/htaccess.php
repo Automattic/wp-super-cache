@@ -108,7 +108,7 @@ function wpsc_update_htaccess_form( $short_form = true ) {
 function wpsc_remove_htaccess_rules_form( $home_path, $scrules ) {
 	global $valid_nonce, $update_mod_rewrite_rules_error;
 
-	echo '<p>' . esc_html__( 'The cache location is outside your site&#8217;s document root, so there are no rules to add. Cached files are served by PHP.', 'wp-super-cache' ) . '</p>';
+	echo '<p>' . esc_html( wpsc_get_expert_mode_obstacle() ) . ' ' . esc_html__( 'There are no rules to add.', 'wp-super-cache' ) . '</p>';
 
 	if ( $valid_nonce && isset( $_POST['updatehtaccess'] ) ) {
 		if ( remove_mod_rewrite_rules() ) {
@@ -218,9 +218,95 @@ function wpsc_expert_mode_can_serve_cache() {
 }
 
 /**
+ * Explain why expert mode can't serve files from the current cache location.
+ *
+ * Only call this when wpsc_expert_mode_can_serve_cache() is false.
+ *
+ * @since $$next-version$$
+ *
+ * @return string Plain text.
+ */
+function wpsc_get_expert_mode_obstacle() {
+	global $cache_path;
+
+	if ( preg_match( '/[\r\n"]/', $cache_path . realpath( $cache_path ) ) ) {
+		/* translators: %s is the path to the cache directory. */
+		$obstacle = __( "The cache location %s has a double quote or a line break in it, which can't be used in mod_rewrite rules.", 'wp-super-cache' );
+	} else {
+		/* translators: %s is the path to the cache directory. */
+		$obstacle = __( "The cache location %s is outside your site's document root, so mod_rewrite rules in .htaccess can't serve files from it.", 'wp-super-cache' );
+	}
+
+	return sprintf( $obstacle, $cache_path );
+}
+
+/**
+ * Get the directories that a set of rewrite rules serves cached files from.
+ *
+ * @since $$next-version$$
+ *
+ * @param string $rules The plugin's rewrite rules.
+ * @return string[] URL paths, sorted.
+ */
+function wpsc_get_rewrite_rule_paths( $rules ) {
+	preg_match_all( '~^\s*RewriteRule\s+\S+\s+"?([^"\r\n]*?/supercache/)%\{~m', $rules, $matches );
+
+	// Older versions could write a double slash, which Apache treats as one.
+	$paths = array_unique( preg_replace( '~/+~', '/', $matches[1] ) );
+	sort( $paths );
+
+	return $paths;
+}
+
+/**
+ * Explain what to do about rules in .htaccess that don't match the saved settings.
+ *
+ * Apache follows the rules whatever the settings say, so old ones go on serving
+ * out of date files. If there are no rules PHP serves the cache, so that is only
+ * reported when the plugin has just failed to add them.
+ *
+ * @since $$next-version$$
+ *
+ * @return string Plain text, or an empty string if there's nothing to do.
+ */
+function wpsc_get_rewrite_rules_problem() {
+	global $is_nginx, $wp_cache_mod_rewrite, $update_mod_rewrite_rules_error;
+
+	if ( $is_nginx ) {
+		return '';
+	}
+
+	$htaccess_info = wpsc_get_htaccess_info();
+	$installed     = wpsc_get_rewrite_rule_paths( $htaccess_info['scrules'] );
+	$needed        = $wp_cache_mod_rewrite ? wpsc_get_rewrite_rule_paths( $htaccess_info['rules'] ) : array();
+
+	if ( $installed === $needed || ( ! $installed && ! $update_mod_rewrite_rules_error ) ) {
+		return '';
+	}
+
+	$htaccess = $htaccess_info['home_path'] . '.htaccess';
+	if ( $needed ) {
+		/* translators: %s is the path to an .htaccess file. */
+		$problem = sprintf( __( 'The plugin\'s rules in %s are missing or point at another cache location, so visitors may see out of date pages. Click "Update Mod_Rewrite Rules" on the Advanced Settings page. If that fails, replace the lines from # BEGIN WPSuperCache to # END WPSuperCache with the rules it shows.', 'wp-super-cache' ), $htaccess );
+	} else {
+		/* translators: %s is the path to an .htaccess file. */
+		$problem = sprintf( __( 'The plugin\'s old rules are still in %s, so visitors may see out of date pages. Please edit that file and delete the lines from # BEGIN WPSuperCache to # END WPSuperCache.', 'wp-super-cache' ), $htaccess );
+	}
+
+	if ( $update_mod_rewrite_rules_error ) {
+		$reason = wp_strip_all_tags( str_replace( '<br />', ' ', $update_mod_rewrite_rules_error ) );
+		/* translators: %s is an error message. */
+		$problem .= ' ' . sprintf( __( 'The plugin could not change the file: %s', 'wp-super-cache' ), $reason );
+	}
+
+	return $problem;
+}
+
+/**
  * Save the cache delivery method and add or remove the rewrite rules to match.
  *
  * Simple mode is saved if expert mode can't serve the cache from where it is.
+ * Call wpsc_get_rewrite_rules_problem() afterwards to find out if the rules couldn't be changed.
  *
  * @since $$next-version$$
  *
@@ -506,8 +592,19 @@ function update_mod_rewrite_rules( $add_rules = true ) {
 		return true;
 	}
 
-	if ( empty( $rules ) ) {
-		return insert_with_markers( $home_path . '.htaccess', 'WPSuperCache', array() );
+	// Rules for another cache location serve out of date files. They have to go before the page test below,
+	// or it would compare an old page with a new one, and a failed test mustn't bring them back.
+	$existing_paths = wpsc_get_rewrite_rule_paths( $existing_rules );
+	$rules_are_old  = $existing_paths && wpsc_get_rewrite_rule_paths( $rules ) !== $existing_paths;
+
+	if ( empty( $rules ) || $rules_are_old ) {
+		$removed = insert_with_markers( $home_path . '.htaccess', 'WPSuperCache', array() );
+		if ( ! $removed ) {
+			$update_mod_rewrite_rules_error = "problem removing old rules from {$home_path}.htaccess";
+		}
+		if ( empty( $rules ) || ! $removed ) {
+			return $removed;
+		}
 	}
 
 	if ( $generated_rules[ 'wprules' ] == '' ) {

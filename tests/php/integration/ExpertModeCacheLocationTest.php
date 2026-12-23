@@ -23,6 +23,9 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	/** @var string Document root, no trailing slash. */
 	private $root;
 
+	/** @var array<string,string> Front page to load while .htaccess has rules for a path: path => body. */
+	private $front_pages = array();
+
 	/** @var array Superglobals to put back. */
 	private $saved_superglobals;
 
@@ -83,8 +86,15 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	 * @return array
 	 */
 	public function front_page_response() {
+		$body = 'front page';
+		foreach ( $this->front_pages as $path => $page ) {
+			if ( str_contains( $this->htaccess(), $path ) ) {
+				$body = $page;
+			}
+		}
+
 		return array(
-			'body'     => 'front page',
+			'body'     => $body,
 			'response' => array( 'code' => 200 ),
 			'headers'  => array(),
 			'cookies'  => array(),
@@ -161,6 +171,48 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 			'written with the root in it'   => array( '/public/../private/' ),
 			'name starts like the web root' => array( '/public-cache/' ),
 		);
+	}
+
+	/**
+	 * While the old rules are active Apache serves an old front page from the previous
+	 * location. That isn't a sign that the new rules break the site.
+	 */
+	public function test_an_old_page_in_the_previous_location_does_not_stop_the_rules_moving() {
+		$this->move_cache_in_document_root();
+		$this->front_pages = array( '/super-cache/supercache/' => 'old front page' );
+
+		$this->assertTrue( add_mod_rewrite_rules() );
+
+		$this->assertStringContainsString( '"/moved/supercache/%{SERVER_NAME}/$1/index.html"', $this->htaccess() );
+	}
+
+	/**
+	 * If the new rules break the front page, the ones for the previous location don't come back.
+	 */
+	public function test_rules_for_the_previous_location_are_not_restored_when_the_new_ones_break_the_site() {
+		$this->move_cache_in_document_root();
+		$this->front_pages = array( '/moved/supercache/' => 'Internal Server Error' );
+
+		$this->assertFalse( add_mod_rewrite_rules() );
+
+		$this->assertStringNotContainsString( 'supercache/', $this->htaccess() );
+		$this->assertStringContainsString( 'RewriteRule . /index.php [L]', $this->htaccess() );
+	}
+
+	/** Write the rules, then move the cache to another directory in the document root without updating them. */
+	private function move_cache_in_document_root() {
+		add_mod_rewrite_rules();
+		mkdir( $this->root . '/moved' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
+		$GLOBALS['cache_path'] = $this->root . '/moved/';
+	}
+
+	/** Stop the plugin changing .htaccess. */
+	private function make_htaccess_read_only() {
+		chmod( $this->root . '/.htaccess', 0444 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- test fixture.
+		clearstatcache();
+		if ( is_writable( $this->root . '/.htaccess' ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- test fixture.
+			$this->markTestSkipped( 'This user can write to read-only files.' );
+		}
 	}
 
 	/**
@@ -260,6 +312,22 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Apache goes on serving old files when the rules can't be removed, so the owner
+	 * is told how to remove them, not that PHP is serving the cache.
+	 */
+	public function test_the_owner_is_told_to_remove_rules_the_plugin_cannot() {
+		add_mod_rewrite_rules();
+		$this->make_htaccess_read_only();
+
+		$this->save_expert_mode_with_location( $this->base . '/private/' );
+
+		$notices = $this->notices();
+		$this->assertStringNotContainsString( 'served by PHP', $notices );
+		$this->assertStringContainsString( $this->root . '/.htaccess', $notices );
+		$this->assertStringContainsString( 'delete the lines from # BEGIN WPSuperCache to # END WPSuperCache', $notices );
+	}
+
+	/**
 	 * Nginx doesn't read .htaccess, and its own rules can serve a cache from anywhere.
 	 */
 	public function test_nginx_keeps_expert_mode_with_a_cache_outside_the_document_root() {
@@ -279,8 +347,35 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		wp_cache_setting( 'wp_cache_mod_rewrite', 1 );
 		$this->visit_settings_page();
 
-		$this->assertStringContainsString( 'outside your site&#8217;s document root', $this->notices() );
+		$this->assertStringContainsString( 'outside your site', $this->notices() );
 		$this->assertSame( 1, $this->saved_delivery_method() );
+	}
+
+	/**
+	 * The notice stops warning about old rules once they're gone.
+	 */
+	public function test_the_notice_only_mentions_old_rules_while_there_are_some() {
+		add_mod_rewrite_rules();
+		$GLOBALS['cache_path'] = $this->base . '/private/';
+		$this->visit_settings_page();
+		$this->assertStringContainsString( 'old rules', $this->notices() );
+
+		add_mod_rewrite_rules();
+
+		$this->assertStringNotContainsString( 'old rules', $this->notices() );
+	}
+
+	/**
+	 * Rules written for another cache location have to be updated, and the owner is told.
+	 */
+	public function test_the_owner_is_told_when_the_rules_point_at_another_location() {
+		$this->visit_settings_page();
+		add_mod_rewrite_rules();
+		$this->assertSame( '', $this->notices() );
+
+		$this->move_cache_in_document_root();
+
+		$this->assertStringContainsString( 'Rewrite rules must be updated', $this->notices() );
 	}
 
 	/**
@@ -353,6 +448,46 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '"/moved/supercache/%{SERVER_NAME}/$1/index.html"', $this->htaccess() );
 		$this->assertStringNotContainsString( '/super-cache/', $this->htaccess() );
+	}
+
+	/**
+	 * The REST API doesn't report success when the rules are left as they were.
+	 *
+	 * @dataProvider rest_settings_that_change_the_rules
+	 *
+	 * @param array $settings Settings to save. A cache_path is relative to the test's temporary directory.
+	 */
+	public function test_rest_api_reports_rules_it_could_not_change( $settings ) {
+		mkdir( $this->root . '/moved' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
+		add_mod_rewrite_rules();
+		$this->make_htaccess_read_only();
+		if ( isset( $settings['cache_path'] ) ) {
+			$settings['cache_path'] = $this->base . $settings['cache_path'];
+		}
+
+		$errors = array_values( array_filter( $this->save_over_rest( $settings ) ) );
+
+		$this->assertCount( 1, $errors );
+		$this->assertStringContainsString( $this->root . '/.htaccess', $errors[0] );
+	}
+
+	/**
+	 * Settings that need the rules updated or removed.
+	 *
+	 * @return array
+	 */
+	public function rest_settings_that_change_the_rules() {
+		return array(
+			'moving the cache'         => array( array( 'cache_path' => '/public/moved/' ) ),
+			'moving it in expert mode' => array(
+				array(
+					'cache_type' => 'mod_rewrite',
+					'cache_path' => '/public/moved/',
+				),
+			),
+			'moving the cache out'     => array( array( 'cache_path' => '/private/' ) ),
+			'choosing simple mode'     => array( array( 'cache_type' => 'PHP' ) ),
+		);
 	}
 
 	/**

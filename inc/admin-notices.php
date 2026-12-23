@@ -66,29 +66,48 @@ function wp_cache_index_notice() {
 add_action( 'admin_notices', 'wp_cache_index_notice' );
 
 /**
- * Tell the site owner on the settings page when expert mode can't serve the cache from where it is.
+ * Tell the site owner on the settings page when expert mode can't serve the cache from where it is,
+ * or when the rules in .htaccess don't match the settings.
  *
  * @since $$next-version$$
  */
 function wpsc_expert_mode_notice() {
-	global $cache_enabled, $cache_path, $wp_cache_mod_rewrite, $wpsc_expert_mode_refused;
+	global $cache_enabled, $wp_cache_mod_rewrite, $wpsc_expert_mode_refused;
 
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only checks which page this is.
 	if ( ! isset( $_GET['page'] ) || 'wpsupercache' !== $_GET['page'] || ! wpsupercache_site_admin() ) {
 		return;
 	}
 
+	$cannot_use_expert = __( "Expert mode can't be used with this cache location", 'wp-super-cache' );
+	// The "Mod Rewrite Rules" section is about to change the rules, and says how that went.
+	$updating_rules = isset( $_POST['updatehtaccess'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only checks which form was sent.
+	$rules_problem  = $updating_rules ? '' : wpsc_get_rewrite_rules_problem();
+
 	if ( ! empty( $wpsc_expert_mode_refused ) ) {
-		$advice = __( 'Simple mode was saved instead, so cached files are served by PHP.', 'wp-super-cache' );
-	} elseif ( $cache_enabled && $wp_cache_mod_rewrite && ! wpsc_expert_mode_can_serve_cache() ) {
-		$advice = __( 'Please choose simple mode on the Advanced Settings page, or move the cache inside the document root. Until then, the plugin&#8217;s old rules in .htaccess may serve out of date pages from the previous cache location. Saving simple mode, or clicking &#8220;Update Mod_Rewrite Rules&#8221;, removes them.', 'wp-super-cache' );
+		$heading = $cannot_use_expert;
+		$message = wpsc_get_expert_mode_obstacle() . ' ';
+		if ( $rules_problem ) {
+			$message .= __( 'Simple mode was saved instead.', 'wp-super-cache' ) . ' ' . $rules_problem;
+		} else {
+			$message .= __( 'Simple mode was saved instead, so cached files are served by PHP.', 'wp-super-cache' );
+		}
+	} elseif ( ! $cache_enabled ) {
+		return;
+	} elseif ( $wp_cache_mod_rewrite && ! wpsc_expert_mode_can_serve_cache() ) {
+		$heading = $cannot_use_expert;
+		$message = wpsc_get_expert_mode_obstacle() . ' ' . __( 'Please choose simple mode on the Advanced Settings page, or move the cache.', 'wp-super-cache' );
+		if ( $rules_problem ) {
+			$message .= ' ' . __( 'Until then, the plugin\'s old rules in .htaccess may serve out of date pages from the previous cache location. Saving simple mode, or clicking "Update Mod_Rewrite Rules", removes them.', 'wp-super-cache' );
+		}
+	} elseif ( $rules_problem ) {
+		$heading = __( 'Rewrite rules must be updated', 'wp-super-cache' );
+		$message = $rules_problem;
 	} else {
 		return;
 	}
 
-	echo '<div class="notice notice-warning"><h4>' . esc_html__( 'Expert mode can&#8217;t be used with this cache location', 'wp-super-cache' ) . '</h4>';
-	/* translators: %s is the path to the cache directory. */
-	echo '<p>' . sprintf( esc_html__( 'The cache location %s is outside your site&#8217;s document root, so mod_rewrite rules in .htaccess can&#8217;t serve files from it.', 'wp-super-cache' ), '<code>' . esc_html( $cache_path ) . '</code>' ) . ' ' . esc_html( $advice ) . '</p></div>';
+	echo '<div class="notice notice-warning"><h4>' . esc_html( $heading ) . '</h4><p>' . esc_html( $message ) . '</p></div>';
 }
 add_action( 'all_admin_notices', 'wpsc_expert_mode_notice' );
 
