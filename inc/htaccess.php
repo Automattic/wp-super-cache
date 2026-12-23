@@ -347,9 +347,21 @@ function wpsc_path_below( $path, $directory ) {
 	return strpos( $path, $directory ) === 0 ? substr( $path, strlen( $directory ) ) : false;
 }
 
+/**
+ * Load the WordPress functions that find and read .htaccess. Only admin pages load them by default.
+ *
+ * @since $$next-version$$
+ */
+function wpsc_load_htaccess_functions() {
+	require_once ABSPATH . 'wp-admin/includes/file.php'; // get_home_path()
+	require_once ABSPATH . 'wp-admin/includes/misc.php'; // extract_from_markers(), insert_with_markers()
+}
+
 function wpsc_get_htaccess_info() {
 	global $wp_cache_mobile_enabled, $wp_cache_mobile_prefixes, $wp_cache_mobile_browsers, $wp_cache_disable_utf8;
 	global $htaccess_path;
+
+	wpsc_load_htaccess_functions();
 
 	if ( isset( $_SERVER[ "PHP_DOCUMENT_ROOT" ] ) ) {
 		$document_root = $_SERVER[ "PHP_DOCUMENT_ROOT" ];
@@ -556,10 +568,7 @@ function update_mod_rewrite_rules( $add_rules = true ) {
 		return false;
 	}
 
-	if ( ! function_exists( 'get_home_path' ) ) {
-		include_once( ABSPATH . 'wp-admin/includes/file.php' ); // get_home_path()
-		include_once( ABSPATH . 'wp-admin/includes/misc.php' ); // extract_from_markers()
-	}
+	wpsc_load_htaccess_functions();
 	$home_path = trailingslashit( get_home_path() );
 	$home_root = parse_url( get_bloginfo( 'url' ) );
 	$home_root = isset( $home_root[ 'path' ] ) ? trailingslashit( $home_root[ 'path' ] ) : '/';

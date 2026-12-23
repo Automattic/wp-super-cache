@@ -621,12 +621,16 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 		wpsc_preload_settings();
 	}
 
-	/*
+	/**
 	 * Delete the plugin configuration file and restore the sample one.
+	 *
+	 * @param array $parameters Request parameters. Not used.
+	 * @return string[] Error messages. The settings are reset even if there are some.
 	 */
-	protected function restore_default_settings( $parameters ) {
+	protected function restore_default_settings( $parameters ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		global $wp_cache_config_file, $wp_cache_config_file_sample;
 
+		$errors = array();
 		if ( file_exists( $wp_cache_config_file_sample ) ) {
 			copy( $wp_cache_config_file_sample, $wp_cache_config_file );
 			$cache_page_secret = md5( gmdate( 'H:i:s' ) . wp_rand() );
@@ -635,8 +639,13 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 			if ( function_exists( "opcache_invalidate" ) ) {
 				@opcache_invalidate( $wp_cache_config_file );
 			}
+
+			// The default is simple mode, and Apache would follow rules left in .htaccess whatever the settings say.
+			$errors = array_filter( array( $this->save_delivery_method( false ) ) );
 		}
 		wpsc_set_default_gc( true );
+
+		return $errors;
 	}
 
 	/**

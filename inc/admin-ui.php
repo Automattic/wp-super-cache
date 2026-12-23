@@ -717,8 +717,14 @@ table.wpsc-settings-table {
 	}
 
 	if ( isset( $_REQUEST['wp_restore_config'] ) && $valid_nonce ) {
+		// The default is simple mode, and Apache would follow rules left in .htaccess whatever the settings say.
+		wpsc_save_delivery_method( false );
 		unlink( $wp_cache_config_file );
 		echo '<strong>' . esc_html__( 'Configuration file changed, some values might be wrong. Load the page again from the "Settings" menu to reset them.', 'wp-super-cache' ) . '</strong>';
+		$rules_problem = wpsc_get_rewrite_rules_problem();
+		if ( $rules_problem ) {
+			echo '<div class="notice notice-warning"><p>' . esc_html( $rules_problem ) . '</p></div>';
+		}
 	}
 
 	if ( substr( get_option( 'permalink_structure' ), -1 ) == '/' ) {
