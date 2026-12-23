@@ -69,10 +69,7 @@ function wpsc_update_htaccess_form( $short_form = true ) {
 	$admin_url = admin_url( 'options-general.php?page=wpsupercache' );
 	extract( wpsc_get_htaccess_info() ); // $document_root, $apache_root, $home_path, $home_root, $home_root_lc, $inst_root, $wprules, $scrules, $condition_rules, $rules, $gziprules
 	// @phan-suppress-next-line PhanTypeSuspiciousStringExpression -- $home_path is set via extract()
-	if ( ! is_writeable_ACLSafe( $home_path . '.htaccess' ) && '' === $rules ) {
-		/* translators: %s is the directory of the .htaccess file. */
-		echo '<p>' . sprintf( esc_html__( 'The file %s.htaccess cannot be modified by the web server. Please edit it and delete the lines from # BEGIN WPSuperCache to # END WPSuperCache.', 'wp-super-cache' ), esc_html( $home_path ) ) . '</p>';
-	} elseif( !is_writeable_ACLSafe( $home_path . ".htaccess" ) ) {
+	if( !is_writeable_ACLSafe( $home_path . ".htaccess" ) ) {
 		echo "<div style='padding:0 8px;color:#9f6000;background-color:#feefb3;border:1px solid #9f6000;'><h5>" . __( 'Cannot update .htaccess', 'wp-super-cache' ) . "</h5><p>" . sprintf( __( 'The file <code>%s.htaccess</code> cannot be modified by the web server. Please correct this using the chmod command or your ftp client.', 'wp-super-cache' ), $home_path ) . "</p><p>" . __( 'Refresh this page when the file permissions have been modified.' ) . "</p><p>" . sprintf( __( 'Alternatively, you can edit your <code>%s.htaccess</code> file manually and add the following code (before any WordPress rules):', 'wp-super-cache' ), $home_path ) . "</p>";
 		echo "<p><pre># BEGIN WPSuperCache\n" . esc_html( $rules ) . "# END WPSuperCache</pre></p></div>";
 	} else {
@@ -104,24 +101,30 @@ function wpsc_update_htaccess_form( $short_form = true ) {
  * There are no rules to add, so "Update Mod_Rewrite Rules" removes any old ones.
  *
  * @since $$next-version$$
+ *
+ * @param string $home_path Directory of the .htaccess file, with a trailing slash.
+ * @param string $scrules   The plugin's rules in that file now, or an empty string.
  */
-function wpsc_remove_htaccess_rules_form() {
+function wpsc_remove_htaccess_rules_form( $home_path, $scrules ) {
 	global $valid_nonce, $update_mod_rewrite_rules_error;
-
-	$htaccess = wpsc_get_htaccess_info();
 
 	echo '<p>' . esc_html__( 'The cache location is outside your site&#8217;s document root, so there are no rules to add. Cached files are served by PHP.', 'wp-super-cache' ) . '</p>';
 
 	if ( $valid_nonce && isset( $_POST['updatehtaccess'] ) ) {
 		if ( remove_mod_rewrite_rules() ) {
 			/* translators: %s is the directory of the .htaccess file. */
-			echo '<p><strong>' . sprintf( esc_html__( 'The plugin&#8217;s rules were removed from %s.htaccess.', 'wp-super-cache' ), esc_html( $htaccess['home_path'] ) ) . '</strong></p>';
+			echo '<p><strong>' . sprintf( esc_html__( 'The plugin&#8217;s rules were removed from %s.htaccess.', 'wp-super-cache' ), esc_html( $home_path ) ) . '</strong></p>';
 		} else {
 			/* translators: 1: the directory of the .htaccess file, 2: error message. */
-			echo '<p><strong>' . sprintf( esc_html__( 'The plugin could not remove its rules from %1$s.htaccess: %2$s.', 'wp-super-cache' ), esc_html( $htaccess['home_path'] ), esc_html( $update_mod_rewrite_rules_error ) ) . '</strong></p>';
+			echo '<p><strong>' . sprintf( esc_html__( 'The plugin could not remove its rules from %1$s.htaccess: %2$s.', 'wp-super-cache' ), esc_html( $home_path ), esc_html( $update_mod_rewrite_rules_error ) ) . '</strong></p>';
 		}
-	} elseif ( '' !== $htaccess['scrules'] ) {
-		wpsc_update_htaccess_form();
+	} elseif ( '' !== $scrules ) {
+		if ( is_writeable_ACLSafe( $home_path . '.htaccess' ) ) {
+			wpsc_update_htaccess_form();
+		} else {
+			/* translators: %s is the directory of the .htaccess file. */
+			echo '<p>' . sprintf( esc_html__( 'The file %s.htaccess cannot be modified by the web server. Please edit it and delete the lines from # BEGIN WPSuperCache to # END WPSuperCache.', 'wp-super-cache' ), esc_html( $home_path ) ) . '</p>';
+		}
 	}
 }
 
@@ -134,6 +137,21 @@ function wpsc_get_logged_in_cookie() {
 	if ( defined( 'LOGGED_IN_COOKIE' ) && substr( constant( 'LOGGED_IN_COOKIE' ), 0, 19 ) != 'wordpress_logged_in' )
 		$logged_in_cookie = constant( 'LOGGED_IN_COOKIE' );
 	return $logged_in_cookie;
+}
+
+/**
+ * Get the document root as PHP sees it, which isn't always how Apache does.
+ *
+ * On 1and1, Apache's paths start with an extra '/kunden'. See wpsc_get_htaccess_info().
+ *
+ * @since $$next-version$$
+ *
+ * @return string Path, or an empty string if the server doesn't report one.
+ */
+function wpsc_get_php_document_root() {
+	$document_root = $_SERVER['PHP_DOCUMENT_ROOT'] ?? $_SERVER['DOCUMENT_ROOT'] ?? ''; // phpcs:ignore WordPress.Security -- Set by the server.
+
+	return strpos( $document_root, '/kunden/homepages/' ) === 0 ? substr( $document_root, 7 ) : $document_root;
 }
 
 /**
@@ -151,10 +169,7 @@ function wpsc_get_logged_in_cookie() {
 function wpsc_get_cache_url_path() {
 	global $cache_path;
 
-	$document_root = $_SERVER['PHP_DOCUMENT_ROOT'] ?? $_SERVER['DOCUMENT_ROOT'] ?? ''; // phpcs:ignore WordPress.Security -- Set by the server.
-	if ( strpos( $document_root, '/kunden/homepages/' ) === 0 ) {
-		$document_root = substr( $document_root, 7 ); // PHP's paths on 1and1 don't start with /kunden. See wpsc_get_htaccess_info().
-	}
+	$document_root = wpsc_get_php_document_root();
 
 	$location = empty( $cache_path ) ? WP_CONTENT_DIR . '/cache/' : $cache_path;
 
@@ -215,9 +230,10 @@ function wpsc_expert_mode_can_serve_cache() {
 function wpsc_save_delivery_method( $expert ) {
 	global $wp_cache_mod_rewrite, $wpsc_expert_mode_refused;
 
-	$wpsc_expert_mode_refused = $expert && ! wpsc_expert_mode_can_serve_cache();
+	$use_expert               = $expert && wpsc_expert_mode_can_serve_cache();
+	$wpsc_expert_mode_refused = $expert && ! $use_expert;
 
-	if ( $expert && ! $wpsc_expert_mode_refused ) {
+	if ( $use_expert ) {
 		$wp_cache_mod_rewrite = 1;
 		add_mod_rewrite_rules();
 	} else {
@@ -256,7 +272,7 @@ function wpsc_get_htaccess_info() {
 		$document_root = $_SERVER[ "DOCUMENT_ROOT" ];
 		$apache_root = '%{DOCUMENT_ROOT}';
 	}
-	$content_dir_root = $document_root;
+	$content_dir_root = wpsc_get_php_document_root();
 	if ( strpos( $document_root, '/kunden/homepages/' ) === 0 ) {
 		// https://wordpress.org/support/topic/plugin-wp-super-cache-how-to-get-mod_rewrite-working-on-1and1-shared-hosting?replies=1
 		// On 1and1, PHP's directory structure starts with '/homepages'. The
@@ -271,7 +287,6 @@ function wpsc_get_htaccess_info() {
 		// Apache: /kunden/homepages/xx/dxxxxxxxx/htdocs/site1/index.html
 		// PHP:           /homepages/xx/dxxxxxxxx/htdocs/site1/index.html
 		// Here we fix up the paths to make mode_rewrite work on 1and1 shared hosting.
-		$content_dir_root = substr( $content_dir_root, 7 );
 		$apache_root = $document_root;
 	}
 	$home_path = get_home_path();

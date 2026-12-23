@@ -71,20 +71,7 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 		$this->restore_globals();
 		list( $_SERVER, $_POST, $_REQUEST, $_GET ) = $this->saved_superglobals;
 
-		$entries = new RecursiveIteratorIterator(
-			new RecursiveDirectoryIterator( $this->base, FilesystemIterator::SKIP_DOTS ),
-			RecursiveIteratorIterator::CHILD_FIRST
-		);
-		// phpcs:disable WordPress.WP.AlternativeFunctions -- test fixture cleanup.
-		foreach ( $entries as $entry ) {
-			if ( $entry->isDir() && ! $entry->isLink() ) {
-				rmdir( $entry->getPathname() );
-			} else {
-				unlink( $entry->getPathname() );
-			}
-		}
-		rmdir( $this->base );
-		// phpcs:enable WordPress.WP.AlternativeFunctions
+		self::rmdir_recursive( $this->base );
 
 		$this->set_permalink_structure( '' );
 		parent::tear_down();

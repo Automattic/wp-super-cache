@@ -242,10 +242,7 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 			wp_super_cache_enable();
 
 			if ( 1 === (int) $value ) { // mod_rewrite
-				$has_error = $this->save_expert_mode();
-				if ( null !== $has_error ) {
-					return $has_error;
-				}
+				return $this->save_expert_mode() ?? true;
 			} else { // PHP recommended
 				wpsc_save_delivery_method( false );
 			}
