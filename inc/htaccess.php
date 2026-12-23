@@ -106,6 +106,49 @@ function wpsc_get_logged_in_cookie() {
 	return $logged_in_cookie;
 }
 
+/**
+ * Get the URL path Apache would serve the cache location from.
+ *
+ * Rules in .htaccess rewrite a request to a URL path under the document root, so
+ * expert mode can only serve a cache that has one. A symlink can put the cache
+ * in the document root under one spelling and outside it under another, so the
+ * real path is tried first, then the paths as they're configured.
+ *
+ * @since $$next-version$$
+ *
+ * @return string|false Path with leading and trailing slashes, or false if the cache is outside the document root.
+ */
+function wpsc_get_cache_url_path() {
+	global $cache_path;
+
+	$document_root = isset( $_SERVER['PHP_DOCUMENT_ROOT'] ) ? $_SERVER['PHP_DOCUMENT_ROOT'] : $_SERVER['DOCUMENT_ROOT']; // phpcs:ignore WordPress.Security -- Set by the server.
+	if ( strpos( $document_root, '/kunden/homepages/' ) === 0 ) {
+		$document_root = substr( $document_root, 7 ); // PHP's paths on 1and1 don't start with /kunden. See wpsc_get_htaccess_info().
+	}
+
+	$location = empty( $cache_path ) ? WP_CONTENT_DIR . '/cache/' : $cache_path;
+
+	$relative = wpsc_path_below( $location, $document_root );
+
+	return false === $relative ? false : '/' . ltrim( trailingslashit( $relative ), '/' );
+}
+
+/**
+ * Get the part of a path below a directory.
+ *
+ * @since $$next-version$$
+ *
+ * @param string $path      Path to a file or directory.
+ * @param string $directory Directory it may be in.
+ * @return string|false Path relative to the directory, or false if it isn't in there.
+ */
+function wpsc_path_below( $path, $directory ) {
+	$path      = trailingslashit( wp_normalize_path( $path ) );
+	$directory = trailingslashit( wp_normalize_path( $directory ) );
+
+	return strpos( $path, $directory ) === 0 ? substr( $path, strlen( $directory ) ) : false;
+}
+
 function wpsc_get_htaccess_info() {
 	global $wp_cache_mobile_enabled, $wp_cache_mobile_prefixes, $wp_cache_mobile_browsers, $wp_cache_disable_utf8;
 	global $htaccess_path;
@@ -182,6 +225,8 @@ function wpsc_get_htaccess_info() {
 	}
 	$condition_rules = apply_filters( 'supercacherewriteconditions', $condition_rules );
 
+	$cache_url_path = wpsc_get_cache_url_path();
+
 	$rules = "<IfModule mod_rewrite.c>\n";
 	$rules .= "RewriteEngine On\n";
 	$rules .= "RewriteBase $home_root\n"; // props Chris Messina
@@ -194,24 +239,24 @@ function wpsc_get_htaccess_info() {
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTP:Accept-Encoding} gzip\n";
 	$rules .= "RewriteCond %{HTTPS} on\n";
-	$rules .= "RewriteCond {$apache_root}{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz -f\n";
-	$rules .= "RewriteRule ^(.*) \"{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz\" [L]\n\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz -f\n";
+	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTP:Accept-Encoding} gzip\n";
 	$rules .= "RewriteCond %{HTTPS} !on\n";
-	$rules .= "RewriteCond {$apache_root}{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz -f\n";
-	$rules .= "RewriteRule ^(.*) \"{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz\" [L]\n\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz -f\n";
+	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTPS} on\n";
-	$rules .= "RewriteCond {$apache_root}{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html -f\n";
-	$rules .= "RewriteRule ^(.*) \"{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html\" [L]\n\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html -f\n";
+	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTPS} !on\n";
-	$rules .= "RewriteCond {$apache_root}{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html -f\n";
-	$rules .= "RewriteRule ^(.*) \"{$inst_root}cache/supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html\" [L]\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html -f\n";
+	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html\" [L]\n";
 	$rules .= "</IfModule>\n";
 	$rules = apply_filters( 'supercacherewriterules', $rules );
 
