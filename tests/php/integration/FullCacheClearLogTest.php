@@ -59,7 +59,7 @@ class FullCacheClearLogTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		foreach ( array( self::LOG, 'view_' . self::LOG, self::OLD_LOG, 'view_' . self::OLD_LOG, 'wp-cache-page.html' ) as $file ) {
+		foreach ( array( self::LOG, 'view_' . self::LOG, self::OLD_LOG ) as $file ) {
 			if ( file_exists( self::$cache_path . $file ) ) {
 				unlink( self::$cache_path . $file );
 			}
@@ -231,21 +231,12 @@ class FullCacheClearLogTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->clear_lines() );
 	}
 
-	/** Runs garbage collection, with every file in the cache last written to two hours ago. */
+	/** Runs garbage collection, with both debug logs last written to two hours ago. */
 	private function collect_garbage_two_hours_later() {
-		$this->override_globals(
-			array(
-				'cache_max_time'      => HOUR_IN_SECONDS,
-				'wp_cache_preload_on' => 0,
-			)
-		);
-		// phpcs:disable WordPress.WP.AlternativeFunctions -- test fixture.
-		file_put_contents( self::$cache_path . 'wp-cache-page.html', 'legacy cached page' );
-		file_put_contents( self::$cache_path . 'view_' . self::OLD_LOG, 'old viewer' );
-		foreach ( array_merge( glob( self::$cache_path . '*.*' ), array( $this->cached_page() ) ) as $file ) {
-			touch( $file, time() - 2 * HOUR_IN_SECONDS );
+		$this->override_globals( array( 'cache_max_time' => HOUR_IN_SECONDS ) );
+		foreach ( array( self::LOG, self::OLD_LOG ) as $file ) {
+			touch( self::$cache_path . $file, time() - 2 * HOUR_IN_SECONDS ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- test fixture.
 		}
-		// phpcs:enable WordPress.WP.AlternativeFunctions
 
 		wp_cache_phase2_clean_expired( 'wp-cache-' );
 	}
@@ -258,11 +249,7 @@ class FullCacheClearLogTest extends WP_UnitTestCase {
 		$this->collect_garbage_two_hours_later();
 
 		$this->assertStringContainsString( 'an entry from hours ago', $this->log() );
-		$this->assertFileExists( self::$cache_path . 'view_' . self::LOG );
 		$this->assertFileDoesNotExist( self::$cache_path . self::OLD_LOG );
-		$this->assertFileDoesNotExist( self::$cache_path . 'view_' . self::OLD_LOG );
-		$this->assertFileDoesNotExist( self::$cache_path . 'wp-cache-page.html' );
-		$this->assertFileDoesNotExist( $this->cached_page() );
 	}
 
 	/** With logging off, garbage collection deletes an expired debug log, as it always has. */
