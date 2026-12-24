@@ -6,6 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PHPCS_CHANGED="$ROOT_DIR/vendor/bin/phpcs-changed"
 PHPCS_WRAPPER="$ROOT_DIR/tools/phpcs-wrapper.sh"
 STANDARD="$ROOT_DIR/.phpcs.xml.dist"
+LINT_JOBS=8
 
 dedupe_files() {
 	awk 'NF && !seen[$0]++'
@@ -20,23 +21,21 @@ run_changed() {
 	local description="$1"
 	shift
 
-	local files=()
-	while IFS= read -r file; do
-		[ -n "$file" ] && files+=("$file")
-	done
-
-	if [ "${#files[@]}" -eq 0 ]; then
+	local files
+	files="$(cat)"
+	if [ -z "$files" ]; then
 		return 0
 	fi
 
 	echo "Running PHPCS for $description..."
 
+	# phpcs-changed checks a list of files one by one, so give each file its own process.
 	local rc=0
-	php -d error_reporting='E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED' "$PHPCS_CHANGED" \
+	tr '\n' '\0' <<<"$files" | xargs -0 -n 1 -P "$LINT_JOBS" \
+		php -d error_reporting='E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED' "$PHPCS_CHANGED" \
 		--phpcs-path "$PHPCS_WRAPPER" \
 		--standard="$STANDARD" \
-		"$@" \
-		"${files[@]}" || rc=$?
+		"$@" || rc=$?
 
 	return "$rc"
 }
