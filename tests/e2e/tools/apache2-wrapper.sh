@@ -30,5 +30,6 @@ wp config set WPSC_SUPERCACHE_PORT "$SUPER_CACHE_E2E_PORT" \
 	--allow-root \
 	--path=/var/www/html
 
-# Start Apache.
-apache2-foreground
+# Start Apache. exec makes it PID 1, so it gets the stop signal from Docker.
+# Without it, Docker waits 10 seconds and then kills the container.
+exec apache2-foreground
