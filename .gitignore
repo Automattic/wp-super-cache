@@ -5,3 +5,4 @@ build/
 .phpunit.cache/
 .wp-env.override.json
 .wp-env.tests.override.json
+.phpcs-cache
