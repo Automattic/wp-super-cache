@@ -30,18 +30,25 @@ jobs:
 
       - name: Start Docker environment
         working-directory: tests/e2e
-        run: docker compose up -d --build --wait
+        # Start the database while the WordPress image builds, as neither needs the
+        # other. Waiting on the PID makes a database failure fail this step.
+        run: |
+          docker compose up -d --wait db &
+          db_pid=$!
+          docker compose build wordpress
+          wait "$db_pid"
+          docker compose up -d --wait
 
       - name: Wait for WordPress
         run: |
           echo "Waiting for WordPress to be ready..."
-          for i in $(seq 1 30); do
+          for i in $(seq 1 150); do
             if curl -sf http://localhost:2022/ > /dev/null 2>&1; then
               echo "WordPress is ready."
               exit 0
             fi
-            echo "Attempt $i/30 - waiting 5s..."
-            sleep 5
+            echo "Attempt $i/150 - waiting 1s..."
+            sleep 1
           done
           echo "WordPress did not become ready in time."
           docker compose -f tests/e2e/docker-compose.yml --project-directory tests/e2e logs
