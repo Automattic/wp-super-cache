@@ -33,6 +33,15 @@ If the contributor asks for help testing, set up the site for them, then give th
 
 Under `### Release Notes`, write a line for site owners. Leave it empty only if they won't notice the change, because an empty section keeps the PR out of the changelog. There is no changelog file or `changelog/` directory: don't create one. See "Release notes for your PR" in `README.md`.
 
+## Finding WordPress source
+
+Don't search `/` or your home directory for WordPress files: it takes minutes and usually times out. Look here instead:
+
+- WordPress core: the `WordPress/` directory inside the install path that `make status` prints. It exists once `make up` or `make test-integration` has run.
+- The PHPUnit test library: `WordPress-PHPUnit/tests/phpunit/includes/` inside the test site's install path. The integration tests use this one; `vendor/wp-phpunit/` is only the fallback and can be a different version.
+
+Quote globs in search commands, e.g. `grep -rn --include='*.php' foo .`. In zsh an unquoted `--include=*.php` stops the command with `no matches found` before it searches anything, which is easy to misread as no results.
+
 ## Agent skills
 
 ### Issue tracker
