@@ -20,8 +20,17 @@
 		]
 	},
 	"scripts": {
+		"post-install-cmd": [
+			"@clear-phpcs-cache"
+		],
+		"post-update-cmd": [
+			"@clear-phpcs-cache"
+		],
+		"clear-phpcs-cache": [
+			"@php -r \"@unlink('.phpcs-cache');\""
+		],
 		"phpcs": [
-			"./tools/phpcs-wrapper.sh --standard=.phpcs.xml.dist ."
+			"./tools/phpcs-wrapper.sh --standard=.phpcs.xml.dist --parallel=8 --cache=.phpcs-cache ."
 		],
 		"phpcbf": [
 			"./tools/phpcbf-wrapper.sh --standard=.phpcs.xml.dist ."
