@@ -2,6 +2,11 @@ name: E2E Tests
 
 on:
   pull_request:
+    # Documentation can't affect these tests. If this check is ever made required,
+    # remove this filter: a skipped workflow leaves a required check pending.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   push:
     branches: [trunk]
 
