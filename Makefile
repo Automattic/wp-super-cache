@@ -40,6 +40,7 @@ install-hooks: ## Install git hooks (fail-fast guard against direct pushes to th
 	@echo "Git hooks installed (core.hooksPath = .githooks)."
 
 up: $(WP_ENV_BIN) ## Start WordPress in Docker (http://localhost:8888, admin/password)
+	@tools/check-port.sh .wp-env.json .wp-env.override.json $(WP_ENV_PORT)
 	$(WP_ENV) start
 
 down: $(WP_ENV_BIN) ## Stop the development and test containers
@@ -95,6 +96,7 @@ test-release-scripts: ## Test the release script that fills in next-version tags
 # reinstalls its tables on every run. WORDPRESS_TABLE_PREFIX gives the suite its
 # own tables, so the test site at port 8889 keeps its wp_ tables and content.
 test-integration: $(WP_ENV_BIN) ## Run the full WordPress integration suite in Docker (starts the test site on port 8889)
+	@tools/check-port.sh .wp-env.tests.json .wp-env.tests.override.json $(WP_ENV_TESTS_PORT)
 	$(WP_ENV_TESTS) start
 	$(WP_ENV_TESTS) run cli --env-cwd=wp-content/plugins/wp-super-cache \
 		env WORDPRESS_TABLE_PREFIX=wptests_ \
