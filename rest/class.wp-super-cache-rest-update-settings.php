@@ -680,6 +680,11 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 				$_POST[ $setting ] = $GLOBALS[ $setting ];
 			}
 		}
+		// Logging only changes when the field is posted, so post 0 to turn it off.
+		if ( isset( $parameters['wp_super_cache_debug'] ) ) {
+			$_POST['wp_super_cache_debug'] = $parameters['wp_super_cache_debug'] ? $parameters['wp_super_cache_debug'] : 0;
+		}
+
 		global $valid_nonce;
 		$valid_nonce = true;
 

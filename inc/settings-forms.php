@@ -357,8 +357,10 @@ function wpsc_update_debug_settings() {
 	} elseif ( ! file_exists( $cache_path . $wp_cache_debug_log ) ) { // make sure debug log exists before toggling debugging
 		extract( wpsc_create_debug_log( $wp_cache_debug_log, $wp_cache_debug_username ) ); // $wp_cache_debug_log, $wp_cache_debug_username
 	}
-	$wp_super_cache_debug = ( isset( $_POST[ 'wp_super_cache_debug' ] ) && $_POST[ 'wp_super_cache_debug' ] == 1 ) ? 1 : 0;
-	wp_cache_setting( 'wp_super_cache_debug', $wp_super_cache_debug );
+	if ( isset( $_POST[ 'wp_super_cache_debug' ] ) ) {
+		$wp_super_cache_debug = $_POST[ 'wp_super_cache_debug' ] == 1 ? 1 : 0;
+		wp_cache_setting( 'wp_super_cache_debug', $wp_super_cache_debug );
+	}
 
 	if ( isset( $_POST[ 'wp_cache_debug' ] ) ) {
 		wp_cache_setting( 'wp_cache_debug_username', $wp_cache_debug_username );
