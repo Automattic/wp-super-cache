@@ -185,4 +185,91 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 		$this->assertSame( '203.0.113.5', $snapshot['wp_cache_debug_ip'] );
 		$this->assertSame( 'someuser', $snapshot['wp_cache_debug_username'] );
 	}
+
+	/**
+	 * The debug page's "Save Settings" and "Delete" forms don't post
+	 * wp_super_cache_debug, so saving them must leave logging as it is.
+	 *
+	 * @dataProvider provide_debug_forms_without_logging_toggle
+	 *
+	 * @param array $post The form's POST data.
+	 */
+	public function test_update_debug_settings_keeps_logging_on( array $post ) {
+		$config = $this->make_config_file( array( '$wp_super_cache_debug = 1;' ) );
+
+		$GLOBALS['wp_super_cache_debug']    = 1;
+		$GLOBALS['wp_cache_debug_log']      = '';
+		$GLOBALS['wp_cache_debug_username'] = '';
+		$_POST                              = $post;
+
+		$settings = wpsc_update_debug_settings();
+
+		$this->assertSame( 1, $settings['wp_super_cache_debug'] );
+		$this->assertStringContainsString( '$wp_super_cache_debug = 1;', file_get_contents( $config ) );
+	}
+
+	/**
+	 * The REST API turns logging on only for 1 or true, and leaves it alone
+	 * when the request doesn't include it.
+	 *
+	 * @dataProvider provide_rest_debug_values
+	 *
+	 * @param int   $before     Logging before the request.
+	 * @param array $parameters The request parameters.
+	 * @param int   $after      Logging expected after the request.
+	 */
+	public function test_rest_debug_settings( $before, array $parameters, $after ) {
+		$config = $this->make_config_file( array( "\$wp_super_cache_debug = $before;" ) );
+
+		$GLOBALS['wp_super_cache_debug']    = $before;
+		$GLOBALS['wp_cache_debug_log']      = '';
+		$GLOBALS['wp_cache_debug_username'] = '';
+
+		( new WP_Super_Cache_Rest_Update_Settings() )->set_debug_settings( $parameters );
+
+		$this->assertSame( $after, $GLOBALS['wp_super_cache_debug'] );
+		$this->assertStringContainsString( "\$wp_super_cache_debug = $after;", file_get_contents( $config ) );
+	}
+
+	public function provide_rest_debug_values() {
+		return array(
+			'false turns it off' => array( 1, array( 'wp_super_cache_debug' => false ), 0 ),
+			'"0" turns it off'   => array( 1, array( 'wp_super_cache_debug' => '0' ), 0 ),
+			'true turns it on'   => array( 0, array( 'wp_super_cache_debug' => true ), 1 ),
+			'1 turns it on'      => array( 0, array( 'wp_super_cache_debug' => 1 ), 1 ),
+			'"false" leaves off' => array( 0, array( 'wp_super_cache_debug' => 'false' ), 0 ),
+			'omitted leaves on'  => array( 1, array( 'wp_cache_debug_ip' => '203.0.113.5' ), 1 ),
+		);
+	}
+
+	/**
+	 * The "Enable/Disable Logging" form still turns logging on and off.
+	 */
+	public function test_update_debug_settings_toggle_form() {
+		$config = $this->make_config_file( array( '$wp_super_cache_debug = 1;' ) );
+
+		$GLOBALS['wp_super_cache_debug']    = 1;
+		$GLOBALS['wp_cache_debug_log']      = '';
+		$GLOBALS['wp_cache_debug_username'] = '';
+		$_POST                              = array( 'wp_super_cache_debug' => '0' );
+
+		$this->assertSame( 0, wpsc_update_debug_settings()['wp_super_cache_debug'] );
+
+		$_POST = array( 'wp_super_cache_debug' => '1' );
+
+		$this->assertSame( 1, wpsc_update_debug_settings()['wp_super_cache_debug'] );
+		$this->assertStringContainsString( '$wp_super_cache_debug = 1;', file_get_contents( $config ) );
+	}
+
+	public function provide_debug_forms_without_logging_toggle() {
+		return array(
+			'save settings' => array(
+				array(
+					'wp_cache_debug'    => 1,
+					'wp_cache_debug_ip' => '203.0.113.5',
+				),
+			),
+			'delete log'    => array( array( 'wpsc_delete_log' => 1 ) ),
+		);
+	}
 }
