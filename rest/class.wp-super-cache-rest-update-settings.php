@@ -675,7 +675,8 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 				$_POST[ 'wp_cache_debug' ] = 1;
 			} else {
 				if ( ! isset( $GLOBALS[ $setting ] ) ) {
-					$GLOBALS[ $setting ] = 0;
+					// Cache status messages default to enabled, as in wpsc_update_debug_settings().
+					$GLOBALS[ $setting ] = 'wp_super_cache_comments' === $setting ? 1 : 0;
 				}
 				$_POST[ $setting ] = $GLOBALS[ $setting ];
 			}

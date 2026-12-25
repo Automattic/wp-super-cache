@@ -23,6 +23,13 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 	 */
 	private $temp_dirs = array();
 
+	/**
+	 * Globals saved by run_debug_settings_update(), restored in tear_down().
+	 *
+	 * @var array
+	 */
+	private $saved_globals = array();
+
 	public function set_up() {
 		parent::set_up();
 
@@ -36,6 +43,14 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		foreach ( $this->saved_globals as $name => $value ) {
+			if ( null === $value ) {
+				unset( $GLOBALS[ $name ] );
+			} else {
+				$GLOBALS[ $name ] = $value;
+			}
+		}
+		$this->saved_globals = array();
 		foreach ( $this->temp_dirs as $dir ) {
 			$this->rrmdir( $dir );
 		}
@@ -184,5 +199,102 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 		$this->assertSame( 'log.php', $snapshot['wp_cache_debug_log'] );
 		$this->assertSame( '203.0.113.5', $snapshot['wp_cache_debug_ip'] );
 		$this->assertSame( 'someuser', $snapshot['wp_cache_debug_username'] );
+	}
+
+	/**
+	 * Run wpsc_update_debug_settings() with the given posted checkbox values.
+	 *
+	 * The REST settings endpoint copies stored values into $_POST for settings
+	 * absent from the request, so an "off" checkbox arrives here as 0 rather
+	 * than being absent as it is from the admin form.
+	 *
+	 * @param array $posted Checkbox values to post, keyed by setting name.
+	 * @return array Snapshot returned by wpsc_update_debug_settings().
+	 */
+	private function run_debug_settings_update( array $posted ) {
+		foreach ( array( 'cache_path', 'wp_cache_config_file', 'wp_cache_debug_log', 'wp_cache_debug_username', 'wp_cache_debug_ip', 'wp_super_cache_debug', 'wp_super_cache_comments', 'wp_super_cache_front_page_check', 'wp_super_cache_front_page_clear', 'wp_super_cache_front_page_text', 'wp_super_cache_front_page_notification' ) as $name ) {
+			if ( ! array_key_exists( $name, $this->saved_globals ) ) {
+				$this->saved_globals[ $name ] = $GLOBALS[ $name ] ?? null;
+			}
+		}
+
+		$config = $this->make_config_file(
+			array(
+				'$wp_super_cache_debug = 0;',
+				"\$wp_cache_debug_log = 'debug-log.php';",
+				"\$wp_cache_debug_username = 'someuser';",
+				"\$wp_cache_debug_ip = '';",
+				'$wp_super_cache_comments = 0;',
+				'$wp_super_cache_front_page_check = 0;',
+				'$wp_super_cache_front_page_clear = 0;',
+				"\$wp_super_cache_front_page_text = '';",
+				'$wp_super_cache_front_page_notification = 0;',
+			)
+		);
+
+		// Point at an existing debug log so the updater does not create one
+		// (and its viewer file) as a side effect.
+		file_put_contents( dirname( $config ) . '/debug-log.php', "<?php\n" );
+		$GLOBALS['wp_cache_debug_log']      = 'debug-log.php';
+		$GLOBALS['wp_cache_debug_username'] = 'someuser';
+		$GLOBALS['wp_super_cache_debug']    = 0;
+		$GLOBALS['wp_super_cache_comments'] = 0;
+
+		$_POST = array_merge( array( 'wp_cache_debug' => 1 ), $posted );
+
+		return wpsc_update_debug_settings();
+	}
+
+	/**
+	 * Regression test for #1185: checkbox values of 0/'0' (as copied into
+	 * $_POST by the REST endpoint for settings absent from the request) must
+	 * save as 0, not be treated as ticked checkboxes.
+	 */
+	public function test_update_debug_settings_zero_checkboxes_stay_off() {
+		$snapshot = $this->run_debug_settings_update(
+			array(
+				'wp_super_cache_comments'                => 0,
+				'wp_super_cache_front_page_check'        => '0',
+				'wp_super_cache_front_page_clear'        => 0,
+				'wp_super_cache_front_page_notification' => '0',
+			)
+		);
+
+		$this->assertSame( 0, $snapshot['wp_super_cache_comments'] );
+		$this->assertSame( 0, $snapshot['wp_super_cache_front_page_check'] );
+		$this->assertSame( 0, $snapshot['wp_super_cache_front_page_clear'] );
+		$this->assertSame( 0, $snapshot['wp_super_cache_front_page_notification'] );
+
+		$config = file_get_contents( $GLOBALS['wp_cache_config_file'] );
+		$this->assertStringContainsString( '$wp_super_cache_front_page_clear = 0;', $config );
+		$this->assertStringContainsString( '$wp_super_cache_front_page_notification = 0;', $config );
+	}
+
+	/**
+	 * Ticked checkboxes post '1' from the admin form and must still save as 1.
+	 */
+	public function test_update_debug_settings_ticked_checkboxes_turn_on() {
+		$snapshot = $this->run_debug_settings_update(
+			array(
+				'wp_super_cache_comments'                => '1',
+				'wp_super_cache_front_page_check'        => '1',
+				'wp_super_cache_front_page_clear'        => '1',
+				'wp_super_cache_front_page_notification' => '1',
+			)
+		);
+
+		$this->assertSame( 1, $snapshot['wp_super_cache_comments'] );
+		$this->assertSame( 1, $snapshot['wp_super_cache_front_page_check'] );
+		$this->assertSame( 1, $snapshot['wp_super_cache_front_page_clear'] );
+		$this->assertSame( 1, $snapshot['wp_super_cache_front_page_notification'] );
+
+		$config = file_get_contents( $GLOBALS['wp_cache_config_file'] );
+		$this->assertStringContainsString( '$wp_super_cache_comments = 1;', $config );
+		$this->assertStringContainsString( '$wp_super_cache_front_page_check = 1;', $config );
+		$this->assertStringContainsString( '$wp_super_cache_front_page_clear = 1;', $config );
+		$this->assertStringContainsString( '$wp_super_cache_front_page_notification = 1;', $config );
+
+		// Turning the front page check on schedules its cron event.
+		wp_clear_scheduled_hook( 'wp_cache_check_site_hook' );
 	}
 }
