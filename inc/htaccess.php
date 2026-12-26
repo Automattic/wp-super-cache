@@ -436,7 +436,7 @@ function wpsc_get_htaccess_info() {
 
 	$cache_url_path = wpsc_get_cache_url_path();
 	// An unescaped space would end the condition's first argument, and Apache answers every request with an error 500.
-	$cache_condition_path = addcslashes( (string) $cache_url_path, " \t" );
+	$cache_condition_path = preg_replace( '/\s/', '\\\\$0', (string) $cache_url_path );
 
 	$rules = "<IfModule mod_rewrite.c>\n";
 	$rules .= "RewriteEngine On\n";

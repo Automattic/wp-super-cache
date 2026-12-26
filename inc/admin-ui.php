@@ -417,6 +417,10 @@ function wp_cache_manager_updates() {
 	}
 
 	if( isset( $_POST[ 'action' ] ) && $_POST[ 'action' ] == 'scupdates' ) {
+		// A space or line break pasted after the path would become part of the directory name.
+		if ( isset( $_POST['wp_cache_location'] ) ) {
+			$_POST['wp_cache_location'] = trim( $_POST['wp_cache_location'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- A path: any character but the ones stripped below is valid.
+		}
 		if( isset( $_POST[ 'wp_cache_location' ] ) && $_POST[ 'wp_cache_location' ] != '' ) {
 			$dir = realpath( trailingslashit( dirname( $_POST[ 'wp_cache_location' ] ) ) );
 			if ( $dir === realpath( '.' ) || false === $dir ) {

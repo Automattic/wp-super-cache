@@ -146,6 +146,17 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A tab stays a tab after the backslash. Apache would read "\t" as the letter t.
+	 */
+	public function test_a_tab_in_the_cache_location_is_escaped_in_conditions() {
+		mkdir( $this->root . "/my\tcache" ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- test fixture.
+		$GLOBALS['cache_path'] = $this->root . "/my\tcache/";
+
+		$this->assertTrue( add_mod_rewrite_rules() );
+		$this->assertStringContainsString( "RewriteCond %{DOCUMENT_ROOT}/my\\\tcache/supercache/%{SERVER_NAME}/$1/index.html -f", $this->htaccess() );
+	}
+
+	/**
 	 * The document root and the cache location can name the same place in different ways.
 	 */
 	public function test_rules_are_right_when_the_document_root_is_a_symlink() {

@@ -81,6 +81,18 @@ class AdminCacheLocationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Whitespace pasted around the path isn't part of the directory name.
+	 */
+	public function test_whitespace_around_the_location_is_ignored() {
+		$location = $this->base . '/new-cache/';
+
+		$this->save_location( " $location \n" );
+
+		$this->assertFileExists( $location . 'cached-page.html' );
+		$this->assertSame( $location, $this->saved_location() );
+	}
+
+	/**
 	 * Save the Advanced settings form.
 	 *
 	 * @param string $location Cache location.
