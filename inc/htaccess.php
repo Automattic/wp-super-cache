@@ -435,6 +435,8 @@ function wpsc_get_htaccess_info() {
 	$condition_rules = apply_filters( 'supercacherewriteconditions', $condition_rules );
 
 	$cache_url_path = wpsc_get_cache_url_path();
+	// An unescaped space would end the condition's first argument, and Apache answers every request with an error 500.
+	$cache_condition_path = addcslashes( (string) $cache_url_path, " \t" );
 
 	$rules = "<IfModule mod_rewrite.c>\n";
 	$rules .= "RewriteEngine On\n";
@@ -448,23 +450,23 @@ function wpsc_get_htaccess_info() {
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTP:Accept-Encoding} gzip\n";
 	$rules .= "RewriteCond %{HTTPS} on\n";
-	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz -f\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_condition_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz -f\n";
 	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html.gz\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTP:Accept-Encoding} gzip\n";
 	$rules .= "RewriteCond %{HTTPS} !on\n";
-	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz -f\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_condition_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz -f\n";
 	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html.gz\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTPS} on\n";
-	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html -f\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_condition_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html -f\n";
 	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index-https.html\" [L]\n\n";
 
 	$rules .= "CONDITION_RULES";
 	$rules .= "RewriteCond %{HTTPS} !on\n";
-	$rules .= "RewriteCond {$apache_root}{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html -f\n";
+	$rules .= "RewriteCond {$apache_root}{$cache_condition_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html -f\n";
 	$rules .= "RewriteRule ^(.*) \"{$cache_url_path}supercache/%{SERVER_NAME}{$home_root_lc}$1/index.html\" [L]\n";
 	$rules .= "</IfModule>\n";
 	// No rule can serve a cache outside the document root, so updating the rules removes them.

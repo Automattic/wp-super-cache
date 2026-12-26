@@ -132,6 +132,20 @@ class ExpertModeCacheLocationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A space in the cache location doesn't end a condition early, which would break the whole .htaccess file.
+	 */
+	public function test_a_space_in_the_cache_location_is_escaped_in_conditions() {
+		mkdir( $this->root . '/my cache' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- test fixture.
+		$GLOBALS['cache_path'] = $this->root . '/my cache/';
+
+		$this->assertTrue( add_mod_rewrite_rules() );
+
+		$htaccess = $this->htaccess();
+		$this->assertStringContainsString( 'RewriteCond %{DOCUMENT_ROOT}/my\\ cache/supercache/%{SERVER_NAME}/$1/index.html -f', $htaccess );
+		$this->assertStringContainsString( 'RewriteRule ^(.*) "/my cache/supercache/%{SERVER_NAME}/$1/index.html" [L]', $htaccess );
+	}
+
+	/**
 	 * The document root and the cache location can name the same place in different ways.
 	 */
 	public function test_rules_are_right_when_the_document_root_is_a_symlink() {

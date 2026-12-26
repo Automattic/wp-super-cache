@@ -431,8 +431,7 @@ function wp_cache_manager_updates() {
 		if ( $new_cache_path != $cache_path ) {
 			if ( file_exists( $new_cache_path ) == false )
 				rename( $cache_path, $new_cache_path );
-			$cache_path = preg_replace('/[ <>\'\"\r\n\t\(\)\$\[\];#]/', '', $new_cache_path );
-			wp_cache_replace_line('^ *\$cache_path', "\$cache_path = " . var_export( $cache_path, true ) . ";", $wp_cache_config_file);
+			wp_cache_setting( 'cache_path', $new_cache_path );
 		}
 
 		if( isset( $_POST[ 'wp_super_cache_late_init' ] ) ) {
