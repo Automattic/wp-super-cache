@@ -250,7 +250,8 @@ function wp_cache_manager_error_checks() {
 		}
 	}
 
-	if ( ! $is_nginx && function_exists( "is_main_site" ) && true == is_main_site() ) {
+	// With the cache outside the document root there are no rules to update. See wpsc_expert_mode_notice().
+	if ( ! $is_nginx && function_exists( "is_main_site" ) && true == is_main_site() && wpsc_expert_mode_can_serve_cache() ) {
 		if ( ! isset( $htaccess_path ) ) {
 			$home_path = trailingslashit( get_home_path() );
 		} else {
@@ -503,14 +504,7 @@ function wp_cache_manager_updates() {
 			$super_cache_enabled = false;
 		}
 
-		if ( isset( $_POST[ 'wp_cache_mod_rewrite' ] ) && $_POST[ 'wp_cache_mod_rewrite' ] == 1 ) {
-			$wp_cache_mod_rewrite = 1;
-			add_mod_rewrite_rules();
-		} else {
-			$wp_cache_mod_rewrite = 0; // cache files served by PHP
-			remove_mod_rewrite_rules();
-		}
-		wp_cache_setting( 'wp_cache_mod_rewrite', $wp_cache_mod_rewrite );
+		wpsc_save_delivery_method( isset( $_POST['wp_cache_mod_rewrite'] ) && 1 === (int) $_POST['wp_cache_mod_rewrite'] );
 
 		if( isset( $_POST[ 'wp_cache_clear_on_post_edit' ] ) ) {
 			$wp_cache_clear_on_post_edit = 1;
@@ -723,8 +717,14 @@ table.wpsc-settings-table {
 	}
 
 	if ( isset( $_REQUEST['wp_restore_config'] ) && $valid_nonce ) {
+		// The default is simple mode, and Apache would follow rules left in .htaccess whatever the settings say.
+		wpsc_save_delivery_method( false );
 		unlink( $wp_cache_config_file );
 		echo '<strong>' . esc_html__( 'Configuration file changed, some values might be wrong. Load the page again from the "Settings" menu to reset them.', 'wp-super-cache' ) . '</strong>';
+		$rules_problem = wpsc_get_rewrite_rules_problem();
+		if ( $rules_problem ) {
+			echo '<div class="notice notice-warning"><p>' . esc_html( $rules_problem ) . '</p></div>';
+		}
 	}
 
 	if ( substr( get_option( 'permalink_structure' ), -1 ) == '/' ) {

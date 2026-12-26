@@ -358,10 +358,12 @@ function wpsc_dirsize($directory, $sizes) {
 function wp_cache_clean_cache( $file_prefix, $all = false ) {
 	global $cache_path, $supercachedir, $blog_cache_dir;
 
+	wpsc_log_full_clear();
+
 	do_action( 'wp_cache_cleared' );
 
 	if ( $all == true && wpsupercache_site_admin() && function_exists( 'prune_super_cache' ) ) {
-		prune_super_cache( $cache_path, true );
+		wpsc_prune_files( $cache_path, true );
 		return true;
 	}
 	if ( $supercachedir == '' )
@@ -369,9 +371,9 @@ function wp_cache_clean_cache( $file_prefix, $all = false ) {
 
 	if (function_exists ('prune_super_cache')) {
 		if( is_dir( $supercachedir ) ) {
-			prune_super_cache( $supercachedir, true );
+			wpsc_prune_files( $supercachedir, true );
 		} elseif( is_dir( $supercachedir . '.disabled' ) ) {
-			prune_super_cache( $supercachedir . '.disabled', true );
+			wpsc_prune_files( $supercachedir . '.disabled', true );
 		}
 		$_POST[ 'super_cache_stats' ] = 1; // regenerate super cache stats;
 	} else {

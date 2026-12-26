@@ -62,7 +62,7 @@ function _wpsc_manually_load_procedural_files() {
 
 	// The sample config disables caching, but even a disabled init consumes
 	// wpsc_register_post_hooks()'s one shot. Defer the plugin callback so a
-	// test can run init with caching enabled and its own cache directory.
+	// test can run it with caching enabled and its own cache directory.
 	if ( false === $GLOBALS['cache_enabled'] && remove_action( 'init', 'wp_super_cache_init_action' ) ) {
 		add_action(
 			'wp_loaded',
@@ -78,3 +78,4 @@ tests_add_filter( 'muplugins_loaded', '_wpsc_manually_load_procedural_files' );
 require $_tests_dir . '/includes/bootstrap.php';
 
 require_once __DIR__ . '/integration/CacheFixtureTrait.php';
+require_once __DIR__ . '/integration/LanguagePagesFixtureTrait.php';

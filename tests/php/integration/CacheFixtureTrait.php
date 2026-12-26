@@ -89,17 +89,17 @@ trait Wpsc_Cache_Fixture {
 	}
 
 	/**
-	 * Remove a directory and everything under it.
+	 * Remove a directory and everything under it, without following symlinks.
 	 *
 	 * @param string $dir Directory to remove.
 	 */
 	private static function rmdir_recursive( $dir ) {
 		// phpcs:disable WordPress.WP.AlternativeFunctions -- test fixture cleanup.
-		foreach ( (array) glob( trailingslashit( $dir ) . '*' ) as $entry ) {
-			if ( is_dir( $entry ) ) {
-				self::rmdir_recursive( $entry );
+		foreach ( iterator_to_array( new FilesystemIterator( $dir ) ) as $entry ) {
+			if ( $entry->isDir() && ! $entry->isLink() ) {
+				self::rmdir_recursive( $entry->getPathname() );
 			} else {
-				unlink( $entry );
+				unlink( $entry->getPathname() );
 			}
 		}
 		rmdir( $dir );

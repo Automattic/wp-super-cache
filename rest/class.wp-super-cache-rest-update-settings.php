@@ -12,7 +12,15 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 	 * @return WP_Error|WP_REST_Response
 	 */
 	public function callback( $request ) {
+		global $cache_path, $wp_cache_mod_rewrite;
+
 		$parameters = $request->get_json_params();
+
+		// Whether expert mode can be used depends on the cache location, so set the location first.
+		if ( isset( $parameters['cache_path'] ) ) {
+			$parameters = array( 'cache_path' => $parameters['cache_path'] ) + $parameters;
+		}
+		$old_cache_path = $cache_path;
 
 		// Override to force locking.
 		if ( defined( 'WPSC_DISABLE_LOCKING' ) ) {
@@ -36,7 +44,15 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 			foreach ( $parameters as $name => $value ) {
 				$has_error = $this->set_value_by_key( $value, $name );
 
-				if ( false == is_numeric( $has_error ) && false == is_bool( $has_error ) ) {
+				if ( null !== $has_error && ! is_numeric( $has_error ) && ! is_bool( $has_error ) ) {
+					$errors[] = $has_error;
+				}
+			}
+
+			// The rewrite rules have the cache location in them.
+			if ( $cache_path !== $old_cache_path && $wp_cache_mod_rewrite ) {
+				$has_error = $this->save_delivery_method( true );
+				if ( null !== $has_error && ! in_array( $has_error, $errors, true ) ) {
 					$errors[] = $has_error;
 				}
 			}
@@ -140,7 +156,11 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 	protected function set_wp_cache_location( $value ) {
 		global $cache_path;
 
-		if ( $value != '' && ( ! isset( $cache_path ) || $value != $cache_path ) ) {
+		if ( isset( $cache_path ) && $value === $cache_path ) {
+			return;
+		}
+
+		if ( ! empty( $value ) ) {
 			$dir = realpath( trailingslashit( dirname( $value ) ) );
 			if ( $dir == false ) {
 				$dir = WP_CONTENT_DIR . '/cache/';
@@ -190,11 +210,27 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 	}
 
 	/**
+	 * Turn on expert or simple mode. Simple mode is used if expert mode can't serve the cache from where it is.
+	 *
+	 * @param bool $expert True for expert mode, false for simple mode.
+	 * @return string|null Error message if simple mode was saved instead, or the rewrite rules couldn't be changed.
+	 */
+	private function save_delivery_method( $expert ) {
+		$errors = array();
+		if ( ! wpsc_save_delivery_method( $expert ) ) {
+			$errors[] = wpsc_get_expert_mode_obstacle();
+			$errors[] = __( 'Simple mode was saved instead.', 'wp-super-cache' );
+		}
+		$errors[] = wpsc_get_rewrite_rules_problem();
+
+		$message = implode( ' ', array_filter( $errors ) );
+		return '' === $message ? null : $message;
+	}
+
+	/**
 	 * @param mixed $value
 	 */
 	protected function set_super_cache_enabled( $value ) {
-		global $wp_cache_mod_rewrite;
-
 		if ( is_numeric( $value ) == false ) {
 			$types = array( 'wpcache' => 0, 'mod_rewrite' => 1, 'PHP' => 2 );
 			if ( isset( $types[ $value ] ) ) {
@@ -209,18 +245,9 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 
 		} else {
 			wp_super_cache_enable();
-			$wp_cache_mod_rewrite = 0; // PHP recommended
 
-			if ( $value == 1 ) { // mod_rewrite
-				$wp_cache_mod_rewrite = 1;
-				add_mod_rewrite_rules();
-
-			} elseif( $value == 2 ) { // PHP
-				remove_mod_rewrite_rules();
-
-			}
-
-			wp_cache_setting( 'wp_cache_mod_rewrite', $wp_cache_mod_rewrite );
+			// 1 is mod_rewrite, 2 is PHP (recommended).
+			return $this->save_delivery_method( 1 === (int) $value ) ?? true;
 		}
 		return true;
 	}
@@ -594,12 +621,16 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 		wpsc_preload_settings();
 	}
 
-	/*
+	/**
 	 * Delete the plugin configuration file and restore the sample one.
+	 *
+	 * @param array $parameters Request parameters. Not used.
+	 * @return string[] Error messages. The settings are reset even if there are some.
 	 */
-	protected function restore_default_settings( $parameters ) {
+	protected function restore_default_settings( $parameters ) { // phpcs:ignore VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 		global $wp_cache_config_file, $wp_cache_config_file_sample;
 
+		$errors = array();
 		if ( file_exists( $wp_cache_config_file_sample ) ) {
 			copy( $wp_cache_config_file_sample, $wp_cache_config_file );
 			$cache_page_secret = md5( gmdate( 'H:i:s' ) . wp_rand() );
@@ -608,8 +639,13 @@ class WP_Super_Cache_Rest_Update_Settings extends WP_REST_Controller {
 			if ( function_exists( "opcache_invalidate" ) ) {
 				@opcache_invalidate( $wp_cache_config_file );
 			}
+
+			// The default is simple mode, and Apache would follow rules left in .htaccess whatever the settings say.
+			$errors = array_filter( array( $this->save_delivery_method( false ) ) );
 		}
 		wpsc_set_default_gc( true );
+
+		return $errors;
 	}
 
 	/**
