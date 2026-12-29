@@ -120,6 +120,20 @@ if ( ! function_exists( 'wp_parse_url' ) ) {
 }
 
 /*
+ * wpsc_is_backend() calls is_admin(). The smoke tests are never in wp-admin.
+ */
+if ( ! function_exists( 'is_admin' ) ) {
+	/**
+	 * Whether this is a wp-admin request (test double for WordPress is_admin()).
+	 *
+	 * @return bool
+	 */
+	function is_admin() {
+		return false;
+	}
+}
+
+/*
  * Load the procedural caching engine. Its functions become callable from tests.
  * require_once keeps test files that also require it (for self-documentation)
  * idempotent.
