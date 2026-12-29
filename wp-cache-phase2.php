@@ -2100,6 +2100,7 @@ function wpsc_add_post_hooks() {
 	add_action( 'comment_post', 'wp_cache_get_postid_from_comment', 99 );
 	add_action( 'edit_comment', 'wp_cache_get_postid_from_comment', 99 );
 	add_action( 'wp_set_comment_status', 'wp_cache_get_postid_from_comment', 99, 2 );
+	add_action( 'transition_comment_status', 'wpsc_remember_visible_comment_change', 10, 3 );
 
 	// No post_id is available
 	add_action( 'switch_theme', 'wp_cache_no_postid', 99 );
@@ -3642,6 +3643,28 @@ function wp_cache_no_postid( $id ) {
 	return wp_cache_post_change( wp_cache_post_id() );
 }
 
+/**
+ * Remember the posts whose visible comments changed in this request.
+ *
+ * By the time wp_set_comment_status runs, the comment only has its new status,
+ * so wp_cache_get_postid_from_comment() can't tell a published comment that was
+ * trashed from one that was still waiting for approval. This hook gets both.
+ * WordPress then updates the post's comment count, which clears the post's cache.
+ *
+ * @since $$next-version$$
+ *
+ * @param string     $new_status The comment's new status.
+ * @param string     $old_status The comment's old status.
+ * @param WP_Comment $comment    The comment.
+ */
+function wpsc_remember_visible_comment_change( $new_status, $old_status, $comment ) {
+	global $wpsc_visible_comment_changes;
+
+	if ( 'approved' === $new_status || 'approved' === $old_status ) {
+		$wpsc_visible_comment_changes[ (int) $comment->comment_post_ID ] = true;
+	}
+}
+
 function wp_cache_get_postid_from_comment( $comment_id, $status = 'NA' ) {
 	global $super_cache_enabled, $wp_cache_request_uri;
 
@@ -3669,8 +3692,9 @@ function wp_cache_get_postid_from_comment( $comment_id, $status = 'NA' ) {
 	}
 
 	if ( ( $status == 'trash' || $status == 'spam' ) && $comment['old_comment_approved'] != 1 ) {
-		// don't modify cache if moderated comments are trashed or spammed
-		wp_cache_debug( "Moderated comment deleted or spammed. Don't delete any cache files.", 4 );
+		// Don't modify the cache if moderated comments are trashed or spammed. The old
+		// status isn't known here: wpsc_remember_visible_comment_change() has it.
+		wp_cache_debug( "Comment deleted or spammed. Don't delete any cache files unless it was approved.", 4 );
 		define( 'DONOTDELETECACHE', 1 );
 		return wp_cache_post_id();
 	}
@@ -4237,6 +4261,7 @@ function wpsc_rebuild_home_pages( $post_id, $root_page = true ) {
 
 function wp_cache_post_change( $post_id ) {
 	global $file_prefix, $cache_path, $blog_id, $super_cache_enabled, $blog_cache_dir, $wp_cache_refresh_single_only;
+	global $wpsc_visible_comment_changes;
 	static $last_processed = -1;
 
 	// Normalize $post_id to always be an integer (handles both int and WP_Post object)
@@ -4287,7 +4312,10 @@ function wp_cache_post_change( $post_id ) {
 			strpos( $_SERVER['REQUEST_URI'], 'wp-comments-post.php' )
 		)
 	) {
-		if ( defined( 'DONOTDELETECACHE' ) ) {
+		if ( defined( 'DONOTDELETECACHE' ) && empty( $wpsc_visible_comment_changes[ $post_id ] ) ) {
+			// An approved comment on the same post may still change in this request.
+			$last_processed = -1;
+			wp_cache_writers_exit();
 			wp_cache_debug( "wp_cache_post_change: comment detected and it's moderated or spam. Not deleting cached files.", 4 );
 			return $post_id;
 		} else {
