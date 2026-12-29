@@ -49,10 +49,11 @@ if( is_array( $cached_direct_pages ) ) {
 		$generated = '';
 		if( is_file( ABSPATH . $page . '/index.html' ) )
 			$generated = '<input class="button-secondary" type="Submit" name="deletepage" value="' . $page . '">';
-		$out .= "<tr><td><input type='text' $readonly name='direct_pages[]' size='30' value='$page' /></td><td>$generated</td></tr>";
+		$remove = '<button class="button-secondary" type="submit" name="removepage" value="' . esc_attr( $page ) . '">' . esc_html__( 'Remove', 'wp-super-cache' ) . '</button>';
+		$out .= "<tr><td><input type='text' $readonly name='direct_pages[]' size='30' value='$page' /></td><td>$generated</td><td>$remove</td></tr>";
 	}
 	if( $out != '' ) {
-		?><table><tr><th><?php _e( 'Existing direct page', 'wp-super-cache' ); ?></th><th><?php _e( 'Delete cached file', 'wp-super-cache' ); ?></th></tr><?php
+		?><table><tr><th><?php _e( 'Existing direct page', 'wp-super-cache' ); ?></th><th><?php _e( 'Delete cached file', 'wp-super-cache' ); ?></th><th><?php esc_html_e( 'Remove from list', 'wp-super-cache' ); ?></th></tr><?php
 		echo "$out</table>";
 	}
 }

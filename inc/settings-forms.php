@@ -51,12 +51,19 @@ function wpsc_update_direct_pages() {
 	if ( false == isset( $cached_direct_pages ) )
 		$cached_direct_pages = array();
 	$out = '';
+	$removepage = '';
+	if ( $valid_nonce && isset( $_POST['removepage'] ) ) {
+		$removepage = sanitize_text_field( wp_unslash( $_POST['removepage'] ) );
+	}
 	if ( $valid_nonce && array_key_exists('direct_pages', $_POST) && is_array( $_POST[ 'direct_pages' ] ) && !empty( $_POST[ 'direct_pages' ] ) ) {
 		$expiredfiles = array_diff( $cached_direct_pages, $_POST[ 'direct_pages' ] );
+		if ( $removepage !== '' && in_array( $removepage, $cached_direct_pages, true ) && ! in_array( $removepage, $expiredfiles, true ) ) {
+			$expiredfiles[] = $removepage;
+		}
 		$cached_direct_pages = array();
 		foreach( $_POST[ 'direct_pages' ] as $page ) {
 			$page = str_replace( '..', '', preg_replace( '/[ <>\'\"\r\n\t\(\)\$\[\];#]/', '', $page ) );
-			if ( $page != '' ) {
+			if ( $page != '' && $page !== $removepage ) {
 				$cached_direct_pages[] = $page;
 				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- Generating PHP source for the config file.
 				$out .= var_export( (string) $page, true ) . ', ';
