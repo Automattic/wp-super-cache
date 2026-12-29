@@ -1486,7 +1486,8 @@ function wp_supercache_cache_for_admins() {
 	if (
 		wpsc_is_backend() ||
 		$_SERVER['REQUEST_METHOD'] !== 'GET' ||
-		isset( $_GET['preview'], $_GET['customize_changeset_uuid'] ) || // WPCS: CSRF ok.
+		isset( $_GET['preview'] ) || // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		isset( $_GET['customize_changeset_uuid'] ) || // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		strpos( stripslashes( $_SERVER['REQUEST_URI'] ), '/wp-json/' ) !== false // WPCS: sanitization ok.
 	) {
 		return true;
