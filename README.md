@@ -166,7 +166,9 @@ Edit the changelog in the PR body, review, and merge into `trunk`. On merge, `.g
 
 1. Branch from `trunk`.
 2. Make your changes.
-3. Push and open a pull request against `trunk`.
+3. Push and open a **draft** pull request against `trunk`.
+4. Run a simplify pass, then a code review, and push the fixes as separate commits. Say in the PR description what each one found. See "Review before you ask for review" in [AGENTS.md](./AGENTS.md).
+5. Test the change, then mark the pull request ready for review.
 
 CI will automatically run:
 - **PHP tests** across PHP 8.2, 8.3, 8.4, and 8.5
