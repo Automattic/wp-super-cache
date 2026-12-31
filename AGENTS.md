@@ -2,18 +2,24 @@
 
 Agent instructions for the wp-super-cache repository.
 
-## Before you open a PR
+## Opening a PR
 
 ### Review before you ask for review
 
-Do not open a PR or mark the work complete until you have reviewed the entire branch against `trunk`. Repeat the review after each round of changes. If you cannot complete the review, explain what blocked it to the contributor and stop before opening the PR.
+Open the PR as a draft with `gh pr create --draft` once the change works, before the simplify pass and code review, so that what they change shows up as commits. Don't mark it ready for review, or call the work complete, until you have reviewed the entire branch against `trunk`. Repeat the review after each round of changes. If you cannot complete the review, explain what blocked it to the contributor and leave the PR as a draft.
 
 1. Simplify first, because simplifying can introduce bugs of its own. In Claude Code, run `/simplify`.
 2. Then ask a separate reviewer subagent to review the full diff if one is available. Otherwise, review it yourself. Check the change against the linked issue or, if there is none, the contributor's request. Use the `requesting-code-review` skill from [superpowers](https://github.com/obra/superpowers/tree/main), which works in Claude Code, Codex and other agents. In Claude Code, `/code-review` also works.
 
 Without these, use your tool's equivalents: a pass for needless complexity, then a code review for correctness, security, and whether the change does what the issue asks.
 
-Repeat both steps until only minor findings, or none, are left. Fix the bugs your change introduces. If the review finds a bug that was there before your change, open an issue for it or mention it in the PR description; don't widen the PR to fix it. The exception is a security bug that was there before: issues and PRs are public, so tell the contributor to report it through [HackerOne](https://hackerone.com/automattic/) instead, and leave it out of the PR, commits and comments.
+Commit and push the fixes from each pass separately, with a message that says what the pass found. Don't amend, squash or force-push the PR's commits: they are the record of the review, and the PR is squashed when it's merged. If a pass changes nothing, don't make an empty commit.
+
+After each pass, add to "Simplify and review" in the PR description what it found and what you did about it, with the commit, including findings you left alone and why. Keep what earlier rounds found. If it found nothing, say so. Only report passes you ran.
+
+Repeat both steps until only minor findings, or none, are left. Fix the bugs your change introduces. If the review finds a bug that was there before your change, open an issue for it or mention it in the PR description; don't widen the PR to fix it. The exception is a security bug that was there before: issues and PRs are public, so tell the contributor to report it through [HackerOne](https://hackerone.com/automattic/) instead, and leave it out of the PR, including "Simplify and review", commits and comments.
+
+When the review and the testing below are done and the description is up to date, mark the PR ready with `gh pr ready`.
 
 ### Test your change
 
