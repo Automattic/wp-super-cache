@@ -17,9 +17,9 @@ Commit and push the fixes from each pass separately, with a message that says wh
 
 After each pass, update "Simplify and review" in the PR description with what it found and what you did about it, including findings you left alone and why. If it found nothing, say so. Only report passes you ran.
 
-Repeat both steps until only minor findings, or none, are left. Fix the bugs your change introduces. If the review finds a bug that was there before your change, open an issue for it or mention it in the PR description; don't widen the PR to fix it. The exception is a security bug that was there before: issues and PRs are public, so tell the contributor to report it through [HackerOne](https://hackerone.com/automattic/) instead, and leave it out of the PR, including "Simplify and review", commits and comments. Tell the contributor that you left something out, not the PR.
+Repeat both steps until only minor findings, or none, are left. Fix the bugs your change introduces. If the review finds a bug that was there before your change, open an issue for it or mention it in the PR description; don't widen the PR to fix it. The exception is a security bug that was there before: issues and PRs are public, so tell the contributor to report it through [HackerOne](https://hackerone.com/automattic/) instead, and leave it out of the PR, including "Simplify and review", commits and comments.
 
-When the review and the testing below are done and the description is up to date, mark the PR ready with `gh pr ready`. If changes are needed after that, push them as new commits and review again.
+When the review and the testing below are done and the description is up to date, mark the PR ready with `gh pr ready`.
 
 ### Test your change
 

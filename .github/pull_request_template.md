@@ -28,7 +28,7 @@ that was there before your change: report it through https://hackerone.com/autom
 
 ## Checklist
 
-- [ ] Ran a simplify pass, then a code review, filled in the section above, and fixed everything my change introduced, apart from minor findings. See "Review before you ask for review" in AGENTS.md.
+- [ ] Ran a simplify pass, then a code review, and fixed everything my change introduced, apart from minor findings. See "Review before you ask for review" in AGENTS.md.
 - [ ] Tested the change on a running site, as described above, or it can't affect one.
 - [ ] `make lint`, `make test` and `make test-integration` pass, or this PR only changes docs.
 
