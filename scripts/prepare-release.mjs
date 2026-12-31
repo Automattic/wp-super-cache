@@ -18,6 +18,7 @@ import inquirer from 'inquirer';
 import chalk from 'chalk';
 import { execSync } from 'node:child_process';
 import prTemplate from './RELEASE_PR_TEMPLATE.md.mjs';
+import { getReleaseNote } from './release-notes.mjs';
 
 const REMOTE = 'origin';
 const BASE_BRANCH = 'trunk';
@@ -279,18 +280,7 @@ function commitFiles() {
 function buildReleaseNotes() {
 	const prs = JSON.parse( execSync( `${ ghPrs } --json number,title,body,labels` ) );
 
-	let changelog = prs.map( ( pr ) => {
-		const changelogSections = ( pr.body || '' ).match( /### Release Notes([\S\s]*?)(?:\n#{1,6} |\n<!--|$)/ );
-
-		if ( ! changelogSections ) {
-			return `* ${ pr.title } (#${ pr.number })`;
-		}
-		const prChangelog = changelogSections[ 1 ].trim();
-		if ( ! prChangelog.match( /\w/ ) ) {
-			return '';
-		}
-		return prChangelog;
-	} ).join( '\n' );
+	let changelog = prs.map( getReleaseNote ).join( '\n' );
 
 	if ( changelog.trim().length === 0 ) {
 		changelog = '* Updated plugin headers';
