@@ -85,8 +85,9 @@ unseed: $(WP_ENV_BIN) ## Delete content created by `make seed`
 test: ## Run the fast PHP smoke suite (no database, no Docker)
 	composer test-php
 
-test-release-scripts: ## Test the release script that fills in next-version tags
+test-release-scripts: ## Test the release scripts: next-version tags and release notes
 	bash scripts/test-next-version-tag.sh
+	node --test scripts/test-release-notes.mjs
 
 # wp-env sets WP_TESTS_DIR in its cli container to a WordPress test library that
 # matches the WordPress it runs, with its own database settings, and

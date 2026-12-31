@@ -36,3 +36,5 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Test the next-version release tooling
         run: bash scripts/test-next-version-tag.sh
+      - name: Test the release notes parser
+        run: node --test scripts/test-release-notes.mjs
