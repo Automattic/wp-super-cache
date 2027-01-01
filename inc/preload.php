@@ -681,14 +681,14 @@ function wpsc_preload_settings() {
 	else
 		wp_cache_setting( 'wp_cache_preload_email_me', 1 );
 
-	if ( isset( $_POST[ 'wp_cache_preload_taxonomies' ] ) ) {
+	if ( ! empty( $_POST[ 'wp_cache_preload_taxonomies' ] ) ) {
 		$wp_cache_preload_taxonomies = 1;
 	} else {
 		$wp_cache_preload_taxonomies = 0;
 	}
 	wp_cache_setting( 'wp_cache_preload_taxonomies', $wp_cache_preload_taxonomies );
 
-	if ( isset( $_POST[ 'wp_cache_preload_on' ] ) ) {
+	if ( ! empty( $_POST[ 'wp_cache_preload_on' ] ) ) {
 		$wp_cache_preload_on = 1;
 	} else {
 		$wp_cache_preload_on = 0;
