@@ -30,6 +30,9 @@ along with this program; if not, see <https://www.gnu.org/licenses/>.
 
 define( 'WPSC_VERSION_ID', '1.12.1' );
 
+// Declare that WP Super Cache does not set cookies or collect visitor data.
+add_filter( 'wp_consent_api_registered_' . plugin_basename( __FILE__ ), '__return_true' );
+
 require_once( __DIR__. '/inc/delete-cache-button.php');
 require_once( __DIR__. '/inc/preload-notification.php');
 require_once __DIR__ . '/inc/boost.php';
