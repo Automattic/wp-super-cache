@@ -515,6 +515,32 @@ function wp_cache_late_loader() {
 	wp_cache_phase2();
 }
 
+/**
+ * The cookies that mark a visitor as a known user: logged in, a commenter, or
+ * a viewer of a password-protected post.
+ *
+ * The one list behind the cache key (wpsc_get_auth_cookie_values()), the
+ * known-user check (wpsc_get_auth_cookies()) and the .htaccess rule
+ * (wpsc_get_known_user_cookie_pattern()). Each builds its own matcher from it.
+ * Cookies added with wpsc_add_cookie() stay separate. It lives here because
+ * advanced-cache.php needs it before WordPress loads.
+ *
+ * @return array<string,array{prefix:string,constant?:string}> Cookie prefixes, keyed by role.
+ */
+function wpsc_get_known_user_cookies() {
+	return array(
+		'comment_cookie'       => array( 'prefix' => 'comment_author_' ),
+		// A commenter may hold only the email or URL cookie, when the name was left blank.
+		'comment_email_cookie' => array( 'prefix' => 'comment_author_email_' ),
+		'comment_url_cookie'   => array( 'prefix' => 'comment_author_url_' ),
+		'logged_in_cookie'     => array(
+			'prefix'   => 'wordpress_logged_in_',
+			'constant' => 'LOGGED_IN_COOKIE',
+		),
+		'postpass_cookie'      => array( 'prefix' => 'wp-postpass_' ),
+	);
+}
+
 function wpsc_get_auth_cookies() {
 	static $cached_cookies;
 
@@ -529,54 +555,41 @@ function wpsc_get_auth_cookies() {
 
 	$auth_cookies      = array();
 	$duplicate_cookies = array();
+	$cookie_hash       = defined( 'COOKIEHASH' ) ? COOKIEHASH : '';
 
-	$wp_cookies = array(
-		'AUTH_COOKIE'        => 'wordpress_',
-		'SECURE_AUTH_COOKIE' => 'wordpress_sec_',
-		'LOGGED_IN_COOKIE'   => 'wordpress_logged_in_',
+	// The admin auth cookies only reach /wp-admin/ and plugin URLs, so they are
+	// known-user cookies here but not in the cache key or the .htaccess rules.
+	$wp_cookies = array_merge(
+		array(
+			'auth_cookie'        => array(
+				'prefix'   => 'wordpress_',
+				'constant' => 'AUTH_COOKIE',
+			),
+			'secure_auth_cookie' => array(
+				'prefix'   => 'wordpress_sec_',
+				'constant' => 'SECURE_AUTH_COOKIE',
+			),
+		),
+		wpsc_get_known_user_cookies()
 	);
 
-	foreach ( $wp_cookies as $cookie_const => $cookie_prefix ) {
-		$cookie_key = strtolower( $cookie_const );
+	foreach ( $wp_cookies as $cookie_key => $cookie ) {
+		// The cookie's exact name, when WordPress has defined what it needs to know it.
+		if ( isset( $cookie['constant'] ) ) {
+			$exact_name = defined( $cookie['constant'] ) ? constant( $cookie['constant'] ) : '';
+		} else {
+			$exact_name = $cookie_hash ? $cookie['prefix'] . $cookie_hash : '';
+		}
 
-		if ( defined( $cookie_const ) ) {
-			if ( in_array( constant( $cookie_const ), $cookies, true ) ) {
-				$auth_cookies[ $cookie_key ] = constant( $cookie_const );
+		if ( '' !== $exact_name ) {
+			if ( in_array( $exact_name, $cookies, true ) ) {
+				$auth_cookies[ $cookie_key ] = $exact_name;
 			}
 
 			continue;
 		}
 
-		$found_cookies = preg_grep( '`^' . preg_quote( $cookie_prefix, '`' ) . '([0-9a-f]+)$`', $cookies );
-
-		if ( count( $found_cookies ) === 1 ) {
-			$auth_cookies[ $cookie_key ] = reset( $found_cookies );
-		} elseif ( count( $found_cookies ) > 1 ) {
-			$duplicate_cookies           = array_merge( $duplicate_cookies, $found_cookies );
-			$auth_cookies[ $cookie_key ] = $found_cookies;
-		}
-	}
-
-	$cookie_hash   = defined( 'COOKIEHASH' ) ? COOKIEHASH : '';
-	$other_cookies = array(
-		'comment_cookie'       => 'comment_author_',
-		// A commenter may hold only the email or URL cookie, when the name was left blank.
-		'comment_email_cookie' => 'comment_author_email_',
-		'comment_url_cookie'   => 'comment_author_url_',
-		'postpass_cookie'      => 'wp-postpass_',
-	);
-
-	foreach ( $other_cookies as $cookie_key => $cookie_prefix ) {
-
-		if ( $cookie_hash ) {
-			if ( in_array( $cookie_prefix . $cookie_hash, $cookies, true ) ) {
-				$auth_cookies[ $cookie_key ] = $cookie_prefix . $cookie_hash;
-			}
-
-			continue;
-		}
-
-		$found_cookies = preg_grep( '`^' . preg_quote( $cookie_prefix, '`' ) . '([0-9a-f]+)$`', $cookies );
+		$found_cookies = preg_grep( '`^' . preg_quote( $cookie['prefix'], '`' ) . '([0-9a-f]+)$`', $cookies );
 
 		if ( count( $found_cookies ) === 1 ) {
 			$auth_cookies[ $cookie_key ] = reset( $found_cookies );
@@ -734,7 +747,8 @@ function wp_cache_get_cookies_values() {
  * Not to be confused with wpsc_get_auth_cookies(), which answers a different
  * question: it returns cookie *names*, covers wordpress_ and wordpress_sec_ as
  * well, and anchors the hash suffix. This one returns the values that go into
- * the cache key, and matches the same three prefixes the .htaccess rules do.
+ * the cache key. Both take their cookies from wpsc_get_known_user_cookies(), as
+ * the .htaccess rules do.
  *
  * The values are concatenated in the order the cookies arrive, so cache keys are
  * order-sensitive. That is pre-existing behaviour and changing it would move
@@ -744,22 +758,19 @@ function wp_cache_get_cookies_values() {
  * @return string Comma-terminated auth cookie values, empty when none match.
  */
 function wpsc_get_auth_cookie_values( $cookies ) {
-	if ( defined( 'COOKIEHASH' ) ) {
-		$cookiehash = preg_quote( constant( 'COOKIEHASH' ), '/' );
-	} else {
-		$cookiehash = '';
+	$cookiehash = defined( 'COOKIEHASH' ) ? preg_quote( constant( 'COOKIEHASH' ), '/' ) : '';
+	$names      = array();
+	foreach ( wpsc_get_known_user_cookies() as $cookie ) {
+		if ( isset( $cookie['constant'] ) && defined( $cookie['constant'] ) ) {
+			// Escaped for the '/' delimiter: a site that redefines LOGGED_IN_COOKIE with
+			// a slash in it would otherwise break the pattern, and preg_match() returning
+			// false makes every logged-in visitor look anonymous.
+			$names[] = preg_quote( constant( $cookie['constant'] ), '/' );
+		} else {
+			$names[] = preg_quote( $cookie['prefix'], '/' ) . $cookiehash;
+		}
 	}
-	// A commenter may hold only the email or URL cookie, when the name was left blank.
-	$regex = "/^wp-postpass_$cookiehash|^comment_author_(?:email_|url_)?$cookiehash";
-	if ( defined( 'LOGGED_IN_COOKIE' ) ) {
-		// Escaped for the '/' delimiter: a site that redefines LOGGED_IN_COOKIE with
-		// a slash in it would otherwise break the pattern, and preg_match() returning
-		// false makes every logged-in visitor look anonymous.
-		$regex .= '|^' . preg_quote( constant( 'LOGGED_IN_COOKIE' ), '/' );
-	} else {
-		$regex .= "|^wordpress_logged_in_$cookiehash";
-	}
-	$regex .= '/';
+	$regex = '/^(?:' . implode( '|', $names ) . ')/';
 
 	$string = '';
 

@@ -62,6 +62,28 @@ class HtaccessRulesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The cookie condition is built from wpsc_get_known_user_cookies(), and on a
+	 * site without extra cookies it reads as it always has, so existing rules
+	 * still match what the plugin shows.
+	 */
+	public function test_known_user_cookie_condition_default() {
+		$this->assertSame( 'comment_author_|wordpress_logged_in|wp-postpass_', wpsc_get_known_user_cookie_pattern() );
+		$this->assertContains(
+			'RewriteCond %{HTTP:Cookie} !^.*(comment_author_|wordpress_logged_in|wp-postpass_).*$',
+			wpsc_get_htaccess_info()['condition_rules']
+		);
+	}
+
+	/**
+	 * Cookies added with wpsc_add_cookie() are in the condition too.
+	 */
+	public function test_known_user_cookie_condition_includes_extra_cookies() {
+		$this->override_globals( array( 'wpsc_cookies' => array( 'my_plugin_cookie' ) ) );
+
+		$this->assertSame( 'comment_author_|wordpress_logged_in|wp-postpass_|my_plugin_cookie', wpsc_get_known_user_cookie_pattern() );
+	}
+
+	/**
 	 * Characterizes the default rewrite condition list: POST and query-string
 	 * exclusions, the trailing-slash URI conditions, the logged-in/comment/
 	 * postpass cookie guard, and no mobile user-agent rule when mobile is off.
