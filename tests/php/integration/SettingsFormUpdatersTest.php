@@ -185,4 +185,37 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 		$this->assertSame( '203.0.113.5', $snapshot['wp_cache_debug_ip'] );
 		$this->assertSame( 'someuser', $snapshot['wp_cache_debug_username'] );
 	}
-}
+	/**
+	 * The REST settings save fills omitted checkbox parameters from the
+	 * current (off) value, so a posted 0 must stay off rather than being
+	 * treated as a checked checkbox by isset().
+	 */
+	public function test_zero_checkbox_values_stay_off() {
+		$this->make_config_file( array( '$cache_gc_email_me = 0;', '$wp_cache_preload_on = 0;', '$wp_cache_preload_taxonomies = 0;' ) );
+		$GLOBALS['valid_nonce']               = true;
+		$GLOBALS['cache_max_time']            = 3600;
+		$GLOBALS['cache_time_interval']       = 600;
+		$GLOBALS['cache_schedule_type']       = 'interval';
+		$GLOBALS['cache_scheduled_time']      = '00:00';
+		$GLOBALS['wp_cache_preload_interval'] = 0;
+		$GLOBALS['wp_cache_preload_posts']    = 0;
+		$_POST['action']                      = 'expirytime';
+		$_POST['cache_gc_email_me']           = 0;
+		$_POST['cache_schedule_type']         = 'interval';
+		$_POST['cache_time_interval']         = 600;
+		wp_cache_time_update();
+		$this->assertSame( 0, $GLOBALS['cache_gc_email_me'] );
+
+		$_POST['action']                        = 'preload';
+		$_POST['wp_cache_preload_interval']     = 0;
+		$_POST['wp_cache_preload_posts']        = 0;
+		$_POST['wp_cache_preload_email_volume'] = 'none';
+		$_POST['wp_cache_preload_taxonomies']   = 0;
+		$_POST['wp_cache_preload_on']           = 0;
+		wpsc_preload_settings();
+		$this->assertSame( 0, $GLOBALS['wp_cache_preload_taxonomies'] );
+		$this->assertSame( 0, $GLOBALS['wp_cache_preload_on'] );
+	}
+
+		}
+
