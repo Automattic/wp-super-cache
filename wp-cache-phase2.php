@@ -1002,7 +1002,10 @@ function get_supercache_dir( $blog_id = 0 ) {
 	} else {
 		$home = get_blog_option( $blog_id, 'home' );
 	}
-	return trailingslashit( apply_filters( 'wp_super_cache_supercachedir', $cache_path . 'supercache/' . trailingslashit( strtolower( preg_replace( '/:.*$/', '', str_replace( 'http://', '', str_replace( 'https://', '', $home ) ) ) ) ) ) );
+	$home = str_replace( array( 'http://', 'https://' ), '', $home );
+	// Strip the port only from the host, so a subdirectory path after it is kept.
+	$home = preg_replace( '/^([^\/]+):\d+/', '$1', $home );
+	return trailingslashit( apply_filters( 'wp_super_cache_supercachedir', $cache_path . 'supercache/' . trailingslashit( strtolower( $home ) ) ) );
 }
 /**
  * Normalise a URI to the spelling used by supercache directory names.
