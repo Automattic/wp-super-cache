@@ -140,6 +140,35 @@ function wpsc_get_logged_in_cookie() {
 }
 
 /**
+ * The cookie names in the .htaccess rule that sends known users to PHP.
+ *
+ * mod_rewrite matches anywhere in the Cookie header, so a prefix that starts
+ * with another one in the list is left out.
+ *
+ * @return string Cookie names joined with "|", e.g. `comment_author_|wordpress_logged_in|wp-postpass_`.
+ */
+function wpsc_get_known_user_cookie_pattern() {
+	$names = array();
+	foreach ( wpsc_get_known_user_cookies() as $role => $cookie ) {
+		$names[] = 'logged_in_cookie' === $role ? wpsc_get_logged_in_cookie() : $cookie['prefix'];
+	}
+
+	$names = array_filter(
+		$names,
+		function ( $name ) use ( $names ) {
+			foreach ( $names as $other ) {
+				if ( $other !== $name && 0 === strpos( $name, $other ) ) {
+					return false;
+				}
+			}
+			return true;
+		}
+	);
+
+	return implode( '|', $names ) . wpsc_get_extra_cookies();
+}
+
+/**
  * Get the document root as PHP sees it, which isn't always how Apache does.
  *
  * On 1and1, Apache's paths start with an extra '/kunden'. See wpsc_get_htaccess_info().
@@ -423,7 +452,7 @@ function wpsc_get_htaccess_info() {
 	$condition_rules[] = "RewriteCond %{QUERY_STRING} ^$";
 	// Supercache folders are read by %{SERVER_NAME}, which has no port. See wpsc_host_may_use_supercache().
 	$condition_rules[] = wpsc_supercache_port() ? 'RewriteCond %{HTTP_HOST} ^[^:\[]+:' . wpsc_supercache_port() . '$' : 'RewriteCond %{HTTP_HOST} !:';
-	$condition_rules[] = "RewriteCond %{HTTP:Cookie} !^.*(comment_author_|" . wpsc_get_logged_in_cookie() . wpsc_get_extra_cookies() . "|wp-postpass_).*$";
+	$condition_rules[] = 'RewriteCond %{HTTP:Cookie} !^.*(' . wpsc_get_known_user_cookie_pattern() . ').*$';
 	$condition_rules[] = "RewriteCond %{HTTP:X-Wap-Profile} !^[a-z0-9\\\"]+ [NC]";
 	$condition_rules[] = "RewriteCond %{HTTP:Profile} !^[a-z0-9\\\"]+ [NC]";
 	if ( $wp_cache_mobile_enabled ) {
