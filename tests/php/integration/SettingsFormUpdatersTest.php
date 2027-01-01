@@ -217,5 +217,4 @@ class SettingsFormUpdatersTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $GLOBALS['wp_cache_preload_on'] );
 	}
 
-		}
-
+}
